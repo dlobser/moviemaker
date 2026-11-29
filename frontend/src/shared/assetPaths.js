@@ -235,6 +235,95 @@ export function collectClaims({ scenes = [], assetLibrary = [], referenceImages 
   return claims;
 }
 
+/**
+ * The project as the planner reads it: who points at which file.
+ *
+ * The planner was written against the older project format, where a shot
+ * carried its outputs and an asset its image paths. A v2 document holds one
+ * media record per file and names it by id everywhere else, so this lists the
+ * same claims back out of it: each shot's takes (outputs first, then what
+ * they were sent) and its selections and clips, each asset's images across
+ * all of its looks, the board, and every other file the document knows. An
+ * older-format project is handed back as it is.
+ *
+ * Self-contained on purpose: this module is the bottom of the import graph
+ * for both hosts and reads nothing but the document.
+ */
+export function asLayoutProject(project = {}) {
+  if (!(Number(project?.schemaVersion) >= 2) || !project.media || typeof project.media !== 'object') return project;
+
+  const media = project.media;
+  const takes = project.takes && typeof project.takes === 'object' ? project.takes : {};
+  const pathOf = (id) => (id && media[id] && !media[id].external ? media[id].path : null) || null;
+  const order = (a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+
+  const takesByShot = new Map();
+  Object.values(takes).forEach(take => {
+    const shotId = take?.owner?.shotId;
+    if (!shotId) return;
+    if (!takesByShot.has(shotId)) takesByShot.set(shotId, []);
+    takesByShot.get(shotId).push(take);
+  });
+
+  // One group per recipe, in the order each was first used, so the version
+  // numbers a shot's files are given follow the order they were made in.
+  const groupsOf = (shotId, kind) => {
+    const groups = new Map();
+    (takesByShot.get(shotId) || []).filter(take => take.kind === kind && take.purpose !== 'imported').sort(order)
+      .forEach(take => {
+        const key = take.groupKey || take.id;
+        if (!groups.has(key)) groups.set(key, { outputs: [], inputImagePaths: [] });
+        const group = groups.get(key);
+        group.outputs.push({ path: pathOf(take.mediaId) });
+        (take.inputs || []).forEach(input => {
+          const inputPath = input?.role === 'image' ? pathOf(input.mediaId) : null;
+          if (inputPath && !group.inputImagePaths.includes(inputPath)) group.inputImagePaths.push(inputPath);
+        });
+      });
+    return [...groups.values()];
+  };
+
+  const scenes = (project.scenes || []).map(scene => ({
+    ...scene,
+    shots: (scene?.shots || []).map(shot => ({
+      ...shot,
+      imagePrompts: groupsOf(shot.id, 'image'),
+      videoPrompts: groupsOf(shot.id, 'video'),
+      selectedImage: pathOf(takes[shot.selection?.image]?.mediaId),
+      selectedVideo: pathOf(takes[shot.selection?.video]?.mediaId),
+      lipSyncAudio: pathOf(shot.lipSyncAudio),
+      audioRefs: (shot.audioRefs || []).map(pathOf).filter(Boolean),
+      videoRefs: (shot.videoRefs || []).map(pathOf).filter(Boolean)
+    }))
+  }));
+
+  const assetLibrary = (project.assetLibrary || []).map(asset => {
+    const looks = Array.isArray(asset?.looks) ? asset.looks : [];
+    const first = looks.find(look => look?.id === asset.defaultLookId) || looks[0] || null;
+    const primary = (first?.images || []).find(image => image?.primary) || (first?.images || [])[0] || null;
+    const images = [first, ...looks.filter(look => look !== first)]
+      .flatMap(look => (look?.images || []).map(image => pathOf(image?.mediaId)))
+      .filter(Boolean);
+    return { ...asset, primaryImage: pathOf(primary?.mediaId), images: [...new Set(images)] };
+  });
+
+  const records = Object.values(media).filter(record => record && typeof record === 'object' && !record.external);
+  const board = records
+    .filter(record => record.reference)
+    .sort((a, b) => (a.reference.order ?? 0) - (b.reference.order ?? 0));
+
+  return {
+    ...project,
+    scenes,
+    assetLibrary,
+    referenceImages: board.map(record => ({ path: record.path, name: record.name })),
+    // Everything else the document knows is a file nothing above claimed: the
+    // planner files those in the bin, as it did gallery-only uploads.
+    imageGallery: records.filter(record => record.kind === 'image').map(record => ({ path: record.path })),
+    videoGallery: records.filter(record => record.kind !== 'image').map(record => ({ path: record.path }))
+  };
+}
+
 // A file already sitting in its own destination folder under its own name keeps
 // the version number it has. Renumbering from one on every run would mean
 // deleting iteration 2 of a shot renames 3 to 2 and 4 to 3, invalidating every
@@ -263,7 +352,8 @@ function escapeRegExp(text) {
  * The result is a list of moves plus the `from -> to` mapping, which is exactly
  * what `remapStateAssetPaths` needs to rewrite the project in the same pass.
  */
-export function planAssetLayout(project = {}, { existingFiles = [] } = {}) {
+export function planAssetLayout(input = {}, { existingFiles = [] } = {}) {
+  const project = asLayoutProject(input);
   const claims = collectClaims(project);
   const claimed = new Set(claims.map(entry => entry.path));
 

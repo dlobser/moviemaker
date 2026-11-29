@@ -41,9 +41,22 @@ export async function findProjectFileHandle(dirHandle) {
     } catch { /* keep looking */ }
   }
   for await (const [name, handle] of dirHandle.entries()) {
+    // A copy kept before a format conversion is never the project itself.
+    if (name.toLowerCase().includes(BACKUP_MARKER)) continue;
     if (handle.kind === 'file' && name.toLowerCase().endsWith(PROJECT_EXT)) return handle;
   }
   return null;
+}
+
+// The copy of a project file kept beside it before the first save in a newer
+// format: `<folder>.v1-backup.mmproj.json`. Older builds cannot read the new
+// format, so this is the way back.
+const BACKUP_MARKER = '-backup.';
+
+/** The schema a state blob is written in; files from before versions were stamped are 1. */
+function schemaVersionOf(state) {
+  const version = Number(state?.schemaVersion);
+  return Number.isFinite(version) && version >= 1 ? version : 1;
 }
 
 export function isFileSystemAccessSupported() {
@@ -220,9 +233,35 @@ export async function readProjectState() {
   return parsed.state && typeof parsed.state === 'object' ? parsed.state : parsed;
 }
 
-export async function writeProjectState(state) {
+/**
+ * Write the project file.
+ *
+ * `migratedTo` marks the first save of a project in a newer format than the
+ * file on disk holds. The file as it is now is copied beside itself first,
+ * once, and the copy's name is returned so the app can say where it is.
+ */
+export async function writeProjectState(state, { migratedTo = 0 } = {}) {
   const dir = requireProject();
   const filename = projectFilenameFor(dir);
+  let backup = null;
+  if (migratedTo) {
+    const current = await findProjectFileHandle(dir);
+    if (current) {
+      const text = await (await current.getFile()).text();
+      let onDisk = 1;
+      try {
+        const parsed = JSON.parse(text);
+        onDisk = schemaVersionOf(parsed.state && typeof parsed.state === 'object' ? parsed.state : parsed);
+      } catch { /* an unreadable file is still worth keeping a copy of */ }
+      if (onDisk < migratedTo) {
+        backup = `${dir.name}.v${onDisk}${BACKUP_MARKER}mmproj.json`;
+        const copy = await dir.getFileHandle(backup, { create: true });
+        const writableCopy = await copy.createWritable();
+        await writableCopy.write(text);
+        await writableCopy.close();
+      }
+    }
+  }
   const payload = {
     format: 'moviemaker-project',
     formatVersion: 1,
@@ -245,6 +284,20 @@ export async function writeProjectState(state) {
   }
 
   await getAssetsDir(true); // make sure media has somewhere to land
+  return { backup };
+}
+
+/** Keep the report of a schema migration with the project: `checkpoints/auto-backups/<folder>.v2-migration.json`. */
+export async function writeMigrationReport(report) {
+  const dir = requireProject();
+  const checkpoints = await dir.getDirectoryHandle('checkpoints', { create: true });
+  const backups = await checkpoints.getDirectoryHandle('auto-backups', { create: true });
+  const name = `${dir.name}.v${Number(report?.schemaVersion) || 2}-migration.json`;
+  const handle = await backups.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(report, null, 2));
+  await writable.close();
+  return `checkpoints/auto-backups/${name}`;
 }
 
 // --- checkpoints ---
@@ -264,8 +317,9 @@ function summariseState(state) {
   return {
     scenes: scenes.length,
     shots,
+    // Either project format: a v2 shot names its selected take, a v1 shot a path.
     shotsWithVideo: scenes.reduce((total, scene) => (
-      total + (scene.shots || []).filter(shot => shot.selectedVideo).length
+      total + (scene.shots || []).filter(shot => shot.selection?.video || shot.selectedVideo).length
     ), 0),
     editClips: Array.isArray(state?.edit?.video) ? state.edit.video.length : 0
   };

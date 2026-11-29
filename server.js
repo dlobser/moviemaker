@@ -9,7 +9,7 @@ const { buildRenderGraph } = require('./renderGraph.js');
 const { buildWatermarkGraph } = require('./watermarkGraph.js');
 const { buildExportPlan } = require('./exportPlan.js');
 const {
-  summariseProject, revisionOf, guardRevision, guardContent
+  summariseProject, revisionOf, guardRevision, guardContent, schemaVersionOf
 } = require('./projectGuard.js');
 const { ProxyCache, readSettings: readCacheSettings, defaultWorkFolder } = require('./proxyCache.js');
 const assetOrganizer = require('./assetOrganizer.js');
@@ -195,8 +195,10 @@ function getCheckpointsDir(create = true) {
 function summariseState(state) {
   const scenes = Array.isArray(state?.scenes) ? state.scenes : [];
   const shots = scenes.reduce((total, scene) => total + (scene.shots || []).length, 0);
+  // A checkpoint may hold either project format: a v2 shot names its selected
+  // take, a v1 shot the path of its selected video.
   const withVideo = scenes.reduce((total, scene) => (
-    total + (scene.shots || []).filter(shot => shot.selectedVideo).length
+    total + (scene.shots || []).filter(shot => shot.selection?.video || shot.selectedVideo).length
   ), 0);
   return {
     scenes: scenes.length,
@@ -574,6 +576,18 @@ app.post('/api/state', (req, res) => {
 
   try {
     if (force) backupBeforeOverwrite('forced-overwrite');
+    // The first save of a project in a newer schema than the file holds. An
+    // older build cannot read the new format, so the file as it is now is
+    // kept beside the other backups before it is written over. The header is
+    // only believed when the file really is older, so it cannot be used to
+    // pile up copies.
+    let backup = null;
+    const migratedTo = Number(req.get('X-MM-Migrated')) || 0;
+    if (migratedTo > schemaVersionOf(existing) && existing) {
+      const kept = backupBeforeOverwrite(`schema-v${migratedTo}`);
+      if (!kept) throw new Error('Could not keep a copy of the project before converting it, so nothing was written.');
+      backup = path.relative(getWorkingRoot(), kept).split(path.sep).join('/');
+    }
     if (status.state === 'ok') {
       writeProjectFile(status.path, req.body);
     } else if (!writeJsonFile(target, req.body)) {
@@ -584,10 +598,36 @@ app.post('/api/state', (req, res) => {
       message: 'Project state saved successfully',
       revision: currentStateRevision(),
       target,
+      backup,
       summary: summariseProject(req.body)
     });
   } catch (error) {
     console.error('Save error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Keep the report of a schema migration beside the backup it goes with.
+ *
+ * The app shows it once; this is the copy that is still there next month,
+ * when the question is what the conversion did to a particular project and
+ * what it had to mark as unknown.
+ */
+app.post('/api/state/migration-report', (req, res) => {
+  try {
+    const report = req.body?.report;
+    if (!report || typeof report !== 'object') {
+      return res.status(400).json({ error: 'report is required' });
+    }
+    const dir = path.join(getWorkingRoot(), 'checkpoints', 'auto-backups');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const name = projectNameFromPath(getStateFilePath()).replace(/\.json$/i, '');
+    const target = path.join(dir, `${name}.v${Number(report.schemaVersion) || 2}-migration.json`);
+    if (!writeJsonFile(target, report)) throw new Error('Could not write the migration report.');
+    res.json({ path: path.relative(getWorkingRoot(), target).split(path.sep).join('/') });
+  } catch (error) {
+    console.error('Migration report error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -719,7 +759,7 @@ app.post('/api/project/save-as', (req, res) => {
 
 // Pull the asset library out of another project, copying its reference images
 // into this project so the result stays self-contained.
-app.post('/api/project/import-assets', (req, res) => {
+app.post('/api/project/import-assets', async (req, res) => {
   const { path: sourcePath } = req.body;
   if (!sourcePath || !fs.existsSync(sourcePath)) {
     return res.status(404).json({ error: 'Source project not found' });
@@ -728,7 +768,11 @@ app.post('/api/project/import-assets', (req, res) => {
     const source = readProjectFile(sourcePath);
     const sourceDir = path.dirname(sourcePath);
     const targetAssets = getAssetsDir();
-    const assets = source.state?.assetLibrary || [];
+    // The other project may be in either format. It is read as the current
+    // one, in memory, and each asset is taken flat, as its default look shows
+    // it: tag, text, and the paths of its images.
+    const { migrateProjectV2, assetLibraryView } = await getProjectModules();
+    const assets = assetLibraryView(migrateProjectV2(source.state || {}).state);
 
     const copyInto = (relativePath) => {
       if (!relativePath) return null;
@@ -747,10 +791,19 @@ app.post('/api/project/import-assets', (req, res) => {
       });
       const images = (asset.images || []).map(p => remap.get(p)).filter(Boolean);
       return {
-        ...asset,
-        id: `asset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        tag: asset.tag,
+        type: asset.type,
+        name: asset.name,
+        description: asset.description || '',
+        shotDescription: asset.shotDescription || '',
+        imagePrompt: asset.imagePrompt || '',
+        imageModel: asset.imageModel || null,
+        imageResolution: asset.imageResolution || null,
+        promptWrap: asset.promptWrap || null,
+        applyGlobalPrompts: Boolean(asset.applyGlobalPrompts),
         images,
-        primaryImage: remap.get(asset.primaryImage) || images[0] || null
+        primaryImage: remap.get(asset.primaryImage) || images[0] || null,
+        inputImages: (asset.inputImages || []).map(p => remap.get(p)).filter(Boolean)
       };
     });
 
@@ -901,6 +954,15 @@ const getProviders = () => (providersPromise ??= import('./frontend/src/shared/p
 // generation then writes somewhere else.
 let assetPathsPromise = null;
 const getAssetPaths = () => (assetPathsPromise ??= import('./frontend/src/shared/assetPaths.js'));
+
+// The project document's own modules, shared with the browser for the same
+// reason: the migration that reads an older file and the views that turn the
+// document's ids back into paths must not exist twice.
+let projectModulesPromise = null;
+const getProjectModules = () => (projectModulesPromise ??= Promise.all([
+  import('./frontend/src/schema/migrateV2.js'),
+  import('./frontend/src/project/views.js')
+]).then(([migrate, views]) => ({ ...migrate, ...views })));
 
 /**
  * The saved project's state, for resolving a destination given by id.
@@ -1604,10 +1666,16 @@ app.post('/api/export', async (req, res) => {
         .filter(Boolean)
       : [];
 
+    // The planner reads paths: a shot's outputs and what it sent, an asset's
+    // images, the board. The saved project holds ids, so it is read through
+    // the same views the app draws from, after the same in-memory migration
+    // if the file is still in the older format.
+    const { migrateProjectV2, scenesView, assetLibraryView, referencesView } = await getProjectModules();
+    const document = migrateProjectV2(state).state;
     const plan = buildExportPlan({
-      scenes: state.scenes || [],
-      assetLibrary: state.assetLibrary || [],
-      referenceImages: state.referenceImages || [],
+      scenes: scenesView(document),
+      assetLibrary: assetLibraryView(document),
+      referenceImages: referencesView(document),
       checkpoints
     });
 

@@ -142,6 +142,51 @@ test('renaming a scene names the new title', () => {
   assert.equal(describeChange(before, after), 'rename scene to Act 2 - The Wet Aisle');
 });
 
+// --- the v2 document -----------------------------------------------------------
+//
+// Snapshots are the v2 document now. The labels read the same.
+
+const doc = (shots, extra = {}) => ({
+  schemaVersion: 2,
+  scenes: [{ id: 's', name: 'Scene 1', shots }],
+  media: {}, takes: {}, bindings: [],
+  ...extra
+});
+const v2Shot = (id, extra = {}) => ({ id, name: `Shot ${id}`, description: '', selection: { image: null, video: null }, ...extra });
+const file = (id, kind, extra = {}) => ({ id, kind, path: `assets/${id}`, archived: false, reference: null, ...extra });
+
+test('v2: a new file in the library is named by its kind', () => {
+  const before = doc([v2Shot('a')]);
+  assert.equal(describeChange(before, doc([v2Shot('a')], { media: { m1: file('m1', 'video') } })), 'add 1 video');
+  assert.equal(describeChange(before, doc([v2Shot('a')], { media: { m1: file('m1', 'image'), m2: file('m2', 'image') } })), 'add 2 images');
+  const onBoard = doc([v2Shot('a')], { media: { m1: file('m1', 'image') } });
+  const pinned = doc([v2Shot('a')], { media: { m1: file('m1', 'image', { reference: { category: 'style' } }) } });
+  assert.equal(describeChange(onBoard, pinned), 'add 1 reference');
+  assert.equal(describeChange(onBoard, doc([v2Shot('a')], { media: { m1: file('m1', 'image', { archived: true }) } })), 'delete 1 image');
+});
+
+test('v2: a changed selection is distinguished from an edit, by take', () => {
+  const before = doc([v2Shot('a')]);
+  const after = doc([v2Shot('a', { selection: { image: 'take_1', video: null } })]);
+  assert.equal(describeChange(before, after), 'image choice on Shot a');
+  const video = doc([v2Shot('a', { selection: { image: null, video: 'take_2' } })]);
+  assert.equal(describeChange(before, video), 'video choice on Shot a');
+  assert.equal(describeChange(before, doc([v2Shot('a', { description: 'a pig in a cart' })])), 'edit to Shot a');
+});
+
+test('v2: a take that was recorded without changing the selection is a generation', () => {
+  const take = { id: 't1', owner: { shotId: 'a' } };
+  const before = doc([v2Shot('a')]);
+  const after = doc([v2Shot('a')], { takes: { t1: take } });
+  assert.equal(describeChange(before, after), 'generation on Shot a');
+});
+
+test('v2: a binding change is a reference assignment', () => {
+  const before = doc([v2Shot('a')]);
+  const after = doc([v2Shot('a')], { bindings: [{ id: 'b1', mediaId: 'm1', scope: 'project' }] });
+  assert.equal(describeChange(before, after), 'reference assignment');
+});
+
 test('an unrecognised difference still yields a usable label', () => {
   const before = project([shot('a')]);
   const after = project([shot('a')]);

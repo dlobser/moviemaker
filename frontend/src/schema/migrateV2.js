@@ -147,7 +147,6 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
 
   const sceneIds = new Set(scenes.map(scene => scene.id));
   const shotIds = new Set(scenes.flatMap(scene => scene.shots.map(shot => shot.id)));
-  const assetById = new Map(v1Assets.map(asset => [asset.id, asset]));
   // Look ids are minted before anything refers to them: asset revisions on
   // takes (step 5) and asset-look bindings (step 8) both name a look.
   const lookIdByAsset = new Map(v1Assets.map(asset => [asset.id, ids.mint('look')]));

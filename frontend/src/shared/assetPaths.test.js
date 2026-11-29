@@ -128,6 +128,81 @@ test('a file the project does point at is never swept up as a stray', () => {
   assert.equal(mapping.get('assets/img_10.png').startsWith('assets/shots/'), true);
 });
 
+// --- the v2 project document ----------------------------------------------------
+//
+// A v2 document names files by media id. The planner reads it back as claims
+// on paths, and must reach the same answers as it did for the project the
+// document was migrated from.
+
+test('a migrated project makes the same claims on the same files', async () => {
+  const { migrateProjectV2 } = await import('../schema/migrateV2.js');
+  const { studioProject, PATHS } = await import('../schema/fixtures/v1-studio.js');
+  const { asLayoutProject } = await import('./assetPaths.js');
+  const slash = (value) => value.split('\\').join('/');
+
+  const v1 = studioProject();
+  const v2 = migrateProjectV2(v1, { now: () => Date.UTC(2026, 10, 6), random: () => 0.5 }).state;
+  assert.equal(asLayoutProject(v1), v1, 'an older-format project is read as it is');
+
+  const claimsOf = (project) => new Map(collectClaims(asLayoutProject(project))
+    .map(claim => [slash(claim.path), `${claim.owner} ${claim.dir} ${claim.stem}`]));
+  // The fixture spells one asset image with a backslash. The older planner
+  // only recognises paths that start "assets/", so it never saw that file as
+  // the asset's and filed it under the shot that had sent it. Compare against
+  // the same project with its separators made uniform, which is the project
+  // the older planner was written for.
+  const uniform = JSON.parse(JSON.stringify(v1), (key, value) => (typeof value === 'string' ? slash(value) : value));
+  assert.match(claimsOf(v1).get(PATHS.alley), /^shot /);
+  assert.match(claimsOf(v2).get(PATHS.alley), /^library /, 'the document knows it is the asset’s file');
+  const before = claimsOf(uniform);
+  const after = claimsOf(v2);
+  for (const [filePath, claim] of before) {
+    assert.equal(after.get(filePath), claim, `${filePath} is claimed as before`);
+  }
+  // The one file v2 claims that v1 did not: a still a shot adopted from the
+  // gallery. v1 knew it only as a path on the shot, and claimed it the same way.
+  assert.deepEqual([...after.keys()].filter(key => !before.has(key)), []);
+
+  // So the files that have an owner are moved to the same places.
+  const owned = (project) => planAssetLayout(project).moves
+    .filter(move => move.owner !== 'bin')
+    .map(move => `${move.from} -> ${move.to}`);
+  assert.deepEqual(owned(v2), owned(uniform));
+  assert.ok(owned(v2).length > 0, 'and there are some');
+
+  const plan = planAssetLayout(v2, { existingFiles: [PATHS.titles, 'assets/stray.png'] });
+  assert.equal(plan.mapping.get(PATHS.shot1Image1), undefined, 'a file already where it belongs is left there');
+  assert.equal(plan.mapping.get(PATHS.crop2), 'assets/bin/crop_2.png', 'a file nothing claims goes to the bin');
+  assert.equal(plan.mapping.get('assets/stray.png'), 'assets/bin/stray.png');
+  assert.equal(plan.mapping.get(PATHS.watermark), undefined, 'the watermark is still pinned');
+  assert.ok(![...plan.mapping.keys()].some(key => key.startsWith('http')), 'a link is not a file to move');
+});
+
+test('every look of an asset keeps its images in the asset’s folder', async () => {
+  const { asLayoutProject } = await import('./assetPaths.js');
+  const state = {
+    schemaVersion: 2,
+    scenes: [],
+    takes: {},
+    media: {
+      m1: { id: 'm1', path: 'assets/a_day.png', kind: 'image' },
+      m2: { id: 'm2', path: 'assets/a_night.png', kind: 'image' }
+    },
+    assetLibrary: [{
+      id: 'a1', tag: 'Mara', type: 'character', defaultLookId: 'l1',
+      looks: [
+        { id: 'l1', images: [{ mediaId: 'm1', primary: true }] },
+        { id: 'l2', images: [{ mediaId: 'm2', primary: true }] }
+      ]
+    }]
+  };
+  const [asset] = asLayoutProject(state).assetLibrary;
+  assert.deepEqual([asset.primaryImage, asset.images], ['assets/a_day.png', ['assets/a_day.png', 'assets/a_night.png']]);
+  const { mapping } = planAssetLayout(state);
+  assert.equal(mapping.get('assets/a_day.png'), 'assets/library/characters/mara/mara_01.png');
+  assert.equal(mapping.get('assets/a_night.png'), 'assets/library/characters/mara/mara_02.png');
+});
+
 test('the watermark is pinned — it belongs to the project, not to a shot', () => {
   const state = { ...project(), watermarkImage: 'assets/mark.png' };
   const { mapping } = planAssetLayout(state, { existingFiles: ['assets/mark.png'] });

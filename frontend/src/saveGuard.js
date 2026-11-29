@@ -37,14 +37,21 @@ export function adoptBaseline(previous, res, body) {
   };
 }
 
-/** Headers that say what this save is based on, and whether it is deliberate. */
-export function saveHeaders(baseline, { force = false } = {}) {
+/**
+ * Headers that say what this save is based on, and whether it is deliberate.
+ *
+ * `migrated` is set on the first save of a project that was loaded in an
+ * older schema: it names the schema version being written, and tells the host
+ * to keep a copy of the file as it is before writing over it.
+ */
+export function saveHeaders(baseline, { force = false, migrated = null } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (baseline.revision !== null && baseline.revision !== undefined) {
     headers['X-MM-Base-Revision'] = baseline.revision;
   }
   if (baseline.target) headers['X-MM-Target'] = baseline.target;
   if (force) headers['X-MM-Force'] = '1';
+  if (migrated) headers['X-MM-Migrated'] = String(migrated);
   return headers;
 }
 
@@ -121,6 +128,15 @@ export function describeBlock(block) {
       return {
         title: 'That save would drop most of the project',
         body: `${block.message || ''}${counts} If you meant to delete them, overwrite; `
+          + 'the previous file is copied into checkpoints/auto-backups first either way.',
+        canReload: true,
+        canForce: true
+      };
+    case 'older-format':
+      return {
+        title: 'This project was converted by a newer build',
+        body: `${block.message || 'The file on disk is in a newer format than this window writes.'} `
+          + 'Reload to take what is on disk. Overwriting would discard what the newer format holds; '
           + 'the previous file is copied into checkpoints/auto-backups first either way.',
         canReload: true,
         canForce: true

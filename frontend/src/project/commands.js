@@ -144,10 +144,6 @@ function mapLook(asset, lookId, update) {
 const setMedia = (state, record) => ({ ...state, media: { ...(state.media || {}), [record.id]: record } });
 const setTake = (state, take) => ({ ...state, takes: { ...(state.takes || {}), [take.id]: take } });
 
-function allShots(state) {
-  return list(state?.scenes).flatMap(scene => list(scene?.shots));
-}
-
 // --- factories ---------------------------------------------------------------------
 
 /** A v2 shot with every field the app reads, ready to be placed in a scene. */
@@ -1412,6 +1408,10 @@ export function updateJob(state, jobId, patch = {}, ctx) {
     edited.cost = cost;
   }
   if (typeof patch.label === 'string') edited.label = patch.label;
+  // A local encoder reports how far along it is and under what id it can be
+  // polled; the id is the nearest thing a local job has to a provider request.
+  if (typeof patch.progress === 'number') edited.progress = patch.progress;
+  if (patch.renderJobId) edited.provider = { ...(edited.provider || {}), requestId: patch.renderJobId };
   if (normalizePath(patch.outputPath)) {
     const local = ['render', 'concat', 'export'].includes(job.kind);
     const filed = ensureMedia(next, {
@@ -1459,6 +1459,22 @@ export function failOpenJobs(state, message = 'interrupted by reload', ctx) {
     }
   }
   return changed ? { ...state, jobs } : state;
+}
+
+/**
+ * Drop bindings that point at nothing: media that is gone or no longer on the
+ * board, a deleted scene, shot or look. Commands keep this true as they go;
+ * this is for a document that arrives from outside (a hand-edited file, an
+ * older checkpoint).
+ */
+export function pruneBindings(state) {
+  const bindings = list(state.bindings).filter(binding => (
+    isObject(binding)
+    && Boolean(mediaById(state, binding.mediaId)?.reference)
+    && BINDING_SCOPES.includes(binding.scope)
+    && targetExists(state, binding.scope, binding.scope === 'project' ? null : binding.targetId)
+  ));
+  return bindings.length === list(state.bindings).length ? state : { ...state, bindings };
 }
 
 /** Record a pipeline or dream run, newest first; a run with a known id is replaced in place. */

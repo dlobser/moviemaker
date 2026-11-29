@@ -204,6 +204,46 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
+/* The same bar for a project file still in the older format: it also means
+   nothing is being saved, but it is a decision to take, not a failure. */
+.save-guard-banner.upgrade {
+  background: linear-gradient(90deg, rgba(160, 105, 20, 0.96), rgba(130, 85, 15, 0.96));
+  border-bottom-color: rgba(255, 205, 120, 0.5);
+}
+
+/* And once converted: a note, shown once, that can be dismissed. */
+.save-guard-banner.note {
+  background: linear-gradient(90deg, rgba(40, 70, 110, 0.96), rgba(35, 60, 95, 0.96));
+  border-bottom-color: rgba(140, 180, 240, 0.45);
+}
+
+.save-guard-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  margin-top: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.74rem;
+  text-decoration: underline;
+  opacity: 0.9;
+  cursor: pointer;
+}
+
+.save-guard-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.74rem;
+  opacity: 0.95;
+}
+
 .save-guard-icon {
   flex: none;
   margin-top: 2px;

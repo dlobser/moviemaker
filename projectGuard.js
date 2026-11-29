@@ -51,6 +51,12 @@ function collectShots(state) {
   return asArray(state?.shots);
 }
 
+/** The schema a state blob is written in. Files from before versions were stamped are 1. */
+function schemaVersionOf(state) {
+  const version = Number(state?.schemaVersion);
+  return Number.isFinite(version) && version >= 1 ? version : 1;
+}
+
 /** Enough of a project to compare two of them without reading either in full. */
 function summariseProject(state) {
   const shots = collectShots(state);
@@ -139,6 +145,25 @@ function guardContent(incoming, existing, { force = false } = {}) {
   const before = summariseProject(existing);
   const after = summariseProject(incoming);
 
+  // A window running an older build, writing over a project that has since
+  // been converted to a newer format. It would look like an ordinary save —
+  // the same scenes, the same shots — and would drop everything the older
+  // format has no place for: every take, every media record. Checked before
+  // anything else, because this one loses work however small the project is.
+  const onDisk = schemaVersionOf(existing);
+  const arriving = schemaVersionOf(incoming);
+  if (arriving < onDisk) {
+    return {
+      ok: false,
+      reason: 'older-format',
+      message: `The project on disk is in format v${onDisk} and this window is saving v${arriving}. `
+        + 'It was opened by a newer build of MovieMaker since this window loaded it. Reload in the newer build; '
+        + 'saving from here would discard what the newer format added.',
+      before,
+      after
+    };
+  }
+
   // Nothing worth protecting yet.
   if (before.shots <= TRIVIAL_SHOTS && before.editClips === 0) return { ok: true };
 
@@ -177,6 +202,7 @@ function guardContent(incoming, existing, { force = false } = {}) {
 }
 
 module.exports = {
+  schemaVersionOf,
   PLACEHOLDER_MARKERS,
   collectShots,
   summariseProject,

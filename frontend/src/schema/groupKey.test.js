@@ -4,19 +4,14 @@ import { readFileSync } from 'node:fs';
 
 import { groupSignature, imagePromptSignature, videoPromptSignature } from './groupKey.js';
 
-/** The body of `const <name> = (group) => JSON.stringify([ … ]);` in a source file, whitespace-normalized. */
-function signatureSource(source, name) {
-  const pattern = new RegExp(`const ${name} = \\(group\\) => JSON\\.stringify\\(\\[[\\s\\S]*?\\]\\);`);
-  const match = pattern.exec(source);
-  assert.ok(match, `${name} not found`);
-  return match[0].replace(/\r\n/g, '\n').replace(/^[ \t]+/gm, '');
-}
-
-test('the signature functions are the ones App.jsx uses, byte for byte', () => {
+// While App.jsx still grouped takes itself, this suite compared its two
+// signature functions with the lifted ones byte for byte. The app now records
+// takes through project/commands.js, which is the only caller of these, so
+// the thing to guard is the opposite: that no second copy grows back.
+test('App.jsx has no signature function of its own', () => {
   const app = readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-  const lifted = readFileSync(new URL('./groupKey.js', import.meta.url), 'utf8');
   for (const name of ['imagePromptSignature', 'videoPromptSignature']) {
-    assert.equal(signatureSource(lifted, name).replace(/^export /, ''), signatureSource(app, name));
+    assert.ok(!new RegExp(`const ${name}\\b`).test(app), `${name} is defined in App.jsx again`);
   }
 });
 
