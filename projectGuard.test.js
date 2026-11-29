@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  summariseProject, looksLikeDefaultProject, revisionOf, guardRevision, guardContent
+  summariseProject, looksLikeDefaultProject, revisionOf, guardRevision, guardContent, schemaVersionOf
 } = require('./projectGuard.js');
 
 const placeholderShot = {
@@ -99,4 +99,34 @@ test('guardContent protects a project whose work is all in the timeline', () => 
 test('force overrides every content refusal', () => {
   assert.ok(guardContent(defaultProject, realProject(45), { force: true }).ok);
   assert.ok(guardContent({ scenes: [] }, realProject(45), { force: true }).ok);
+});
+
+// --- project formats -----------------------------------------------------------
+
+test('a file with no schema stamp is the first format', () => {
+  assert.strictEqual(schemaVersionOf(realProject(3)), 1);
+  assert.strictEqual(schemaVersionOf({ schemaVersion: 2 }), 2);
+  assert.strictEqual(schemaVersionOf(null), 1);
+  assert.strictEqual(schemaVersionOf({ schemaVersion: 'nonsense' }), 1);
+});
+
+test('an older-format save cannot land on a project a newer build converted', () => {
+  // Same scenes, same shots: nothing about the counts would stop this, and it
+  // would drop every take and media record the newer format holds.
+  const converted = { ...realProject(45), schemaVersion: 2, media: {}, takes: {} };
+  const verdict = guardContent(realProject(45), converted);
+  assert.strictEqual(verdict.ok, false);
+  assert.strictEqual(verdict.reason, 'older-format');
+  assert.match(verdict.message, /format v2 .* saving v1/);
+
+  // However small the project is, and whatever the older window holds.
+  assert.strictEqual(guardContent(realProject(1), { ...realProject(1), schemaVersion: 2 }).reason, 'older-format');
+  assert.strictEqual(guardContent(defaultProject, converted).reason, 'older-format');
+});
+
+test('saving in the same format, or converting upward, is an ordinary save', () => {
+  const converted = { ...realProject(45), schemaVersion: 2 };
+  assert.ok(guardContent(converted, converted).ok);
+  assert.ok(guardContent(converted, realProject(45)).ok, 'the conversion itself');
+  assert.ok(guardContent(realProject(45), converted, { force: true }).ok, 'still overridable, with a backup');
 });

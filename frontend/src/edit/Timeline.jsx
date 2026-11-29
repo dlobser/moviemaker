@@ -468,6 +468,7 @@ const Clip = React.memo(function Clip({
       </span>
 
       {entry.stale && <span className="edit-clip-badge">source changed</span>}
+      {entry.behind && <span className="edit-clip-badge">newer take selected</span>}
       {entry.resolved.kind === 'missing' && <span className="edit-clip-badge">no media</span>}
 
       {roomForHandles && (

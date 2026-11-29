@@ -1,6 +1,8 @@
 // Kling Developer API adapter (video only). Like Runway, no CORS support, so
 // it is reachable only where the host can make direct server-side requests.
 
+import { reportProvider } from './report.js';
+
 const KLING_BASE = 'https://api-singapore.klingai.com';
 
 export async function generateVideo({ prompt, resolution, duration, inputImagePaths }, ctx) {
@@ -33,6 +35,7 @@ export async function generateVideo({ prompt, resolution, duration, inputImagePa
   if (submitData.code !== 0) throw new Error(`Kling Task failed to submit: ${submitData.message}`);
 
   const taskId = submitData.data.task_id;
+  reportProvider(ctx, { requestId: taskId, endpoint });
   for (let attempt = 0; attempt < 60; attempt++) {
     const pollRes = await ctx.fetch(`${KLING_BASE}/v1/videos/status?task_id=${taskId}`, { headers }, 'Kling');
     const pollData = await pollRes.json();

@@ -2,6 +2,8 @@
 // image and video models. Pure `build*` helpers are exported so request bodies
 // are unit-testable without touching the network.
 
+import { reportProvider } from './report.js';
+
 /**
  * The queue endpoints for a Fal model hang off the *app*, not the full model
  * path: a request submitted to `fal-ai/bytedance/seedance-2.0/image-to-video`
@@ -58,7 +60,11 @@ export function describeFalError(body) {
   }
 }
 
-/** Submit to the Fal queue, poll to completion, return the result payload. */
+/**
+ * Submit to the Fal queue, poll to completion, return the result payload.
+ * The request id, the endpoint and (where the model reports one) the seed
+ * are passed to the host through `reportProvider`.
+ */
 export async function callFalModel(modelId, input, ctx) {
   const apiKey = ctx.credentials.falKey;
   if (!apiKey) throw new Error('Fal.ai API key is not configured.');
@@ -71,6 +77,9 @@ export async function callFalModel(modelId, input, ctx) {
 
   const submitData = await submit.json();
   const requestId = submitData.request_id || submitData.gateway_request_id;
+  // Known from here on, whatever happens next: a take can name the request
+  // that made it, and a failed one can be looked up at Fal.
+  reportProvider(ctx, { requestId, endpoint: modelId });
   const queueBase = `https://queue.fal.run/${falQueueBase(modelId)}/requests/${requestId}`;
   const statusUrl = submitData.status_url || `${queueBase}/status`;
   const resultUrl = submitData.response_url || falResultUrlFromStatus(statusUrl) || queueBase;
@@ -92,7 +101,12 @@ export async function callFalModel(modelId, input, ctx) {
       let lastBody = '';
       for (const url of candidates) {
         const resultRes = await ctx.fetch(url, { headers: { Authorization: `Key ${apiKey}` } }, 'Fal.ai');
-        if (resultRes.ok) return resultRes.json();
+        if (resultRes.ok) {
+          const result = await resultRes.json();
+          // Most Fal image models say which seed they drew; some video ones do.
+          reportProvider(ctx, { seed: result?.seed });
+          return result;
+        }
         lastStatus = resultRes.status;
         lastBody = await resultRes.text();
         // Only a 404 means we may have asked at the wrong address; anything

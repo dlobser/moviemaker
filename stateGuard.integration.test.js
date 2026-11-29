@@ -58,11 +58,12 @@ async function load() {
   };
 }
 
-async function save(state, { revision, target, force } = {}) {
+async function save(state, { revision, target, force, migrated } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (revision !== undefined) headers['X-MM-Base-Revision'] = revision;
   if (target) headers['X-MM-Target'] = target;
   if (force) headers['X-MM-Force'] = '1';
+  if (migrated) headers['X-MM-Migrated'] = String(migrated);
   const res = await fetch(`${BASE}/api/state`, {
     method: 'POST', headers, body: JSON.stringify(state)
   });
@@ -163,6 +164,66 @@ test('a forced save is allowed and keeps a copy of what it replaced', async () =
     path.join(path.dirname(projectPath), 'checkpoints', 'auto-backups', backups[0]), 'utf8'
   ));
   assert.strictEqual(kept.state.scenes[0].shots.length, 50);
+});
+
+// --- the first save in a newer project format ---------------------------------
+//
+// The app converts an older project in memory and asks before writing it. When
+// it does write, the file as it was has to survive: an older build cannot read
+// the new format.
+
+const backupsDir = () => path.join(path.dirname(projectPath), 'checkpoints', 'auto-backups');
+const convertedProject = (count) => ({ ...realProject(count), schemaVersion: 2, media: {}, takes: {} });
+
+test('the first save in a newer format keeps a copy of the file as it was', async () => {
+  const loaded = await load();
+  assert.strictEqual(loaded.body.schemaVersion, undefined, 'the file on disk is the older format');
+  const before = fs.readdirSync(backupsDir()).length;
+
+  const result = await save(convertedProject(6), { revision: loaded.revision, target: loaded.target, migrated: 2 });
+  assert.strictEqual(result.status, 200);
+  assert.match(result.body.backup, /^checkpoints\/auto-backups\/.+_before-schema-v2\.json$/);
+  assert.strictEqual(onDisk().schemaVersion, 2);
+  assert.strictEqual(onDisk().scenes[0].shots.length, 6);
+
+  const after = fs.readdirSync(backupsDir());
+  assert.strictEqual(after.length, before + 1);
+  const kept = JSON.parse(fs.readFileSync(path.join(path.dirname(projectPath), result.body.backup), 'utf8'));
+  assert.strictEqual(kept.state.schemaVersion, undefined, 'the copy is the file as it was');
+  assert.strictEqual(kept.state.scenes[0].shots.length, 1);
+});
+
+test('once the file is in the new format the header keeps no further copies', async () => {
+  const loaded = await load();
+  const before = fs.readdirSync(backupsDir()).length;
+  const result = await save(convertedProject(7), { revision: loaded.revision, target: loaded.target, migrated: 2 });
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.body.backup, null);
+  assert.strictEqual(fs.readdirSync(backupsDir()).length, before);
+});
+
+test('a window still on the older format cannot write over a converted project', async () => {
+  const loaded = await load();
+  const result = await save(realProject(7), { revision: loaded.revision, target: loaded.target });
+  assert.strictEqual(result.status, 409);
+  assert.strictEqual(result.body.reason, 'older-format');
+  assert.strictEqual(onDisk().schemaVersion, 2, 'what the newer format holds is still there');
+});
+
+test('the migration report is kept beside the backups', async () => {
+  const report = { schemaVersion: 2, at: '2026-11-29T12:00:00.000Z', media: { created: 3 }, problems: [] };
+  const res = await fetch(`${BASE}/api/state/migration-report`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ report })
+  });
+  assert.strictEqual(res.status, 200);
+  const body = await res.json();
+  assert.strictEqual(body.path, 'checkpoints/auto-backups/Hawaii.v2-migration.json');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(path.dirname(projectPath), body.path), 'utf8')), report);
+
+  const empty = await fetch(`${BASE}/api/state/migration-report`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.strictEqual(empty.status, 400);
 });
 
 test('an unreachable project is an error, never a fresh placeholder', async () => {

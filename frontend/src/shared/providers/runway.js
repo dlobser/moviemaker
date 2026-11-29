@@ -1,6 +1,8 @@
 // RunwayML adapter (video only). Runway's API has no CORS support, so it is
 // reachable only where the host can make direct server-side requests.
 
+import { reportProvider } from './report.js';
+
 export async function generateVideo({ prompt, resolution, inputImagePaths }, ctx) {
   if (ctx.capabilities?.direct === false) {
     throw new Error(
@@ -30,6 +32,7 @@ export async function generateVideo({ prompt, resolution, inputImagePaths }, ctx
   }, 'Runway');
   if (!submitRes.ok) throw new Error(`Runway task submission failed: ${await submitRes.text()}`);
   const { id } = await submitRes.json();
+  reportProvider(ctx, { requestId: id, endpoint: 'image_to_video' });
 
   for (let attempt = 0; attempt < 60; attempt++) {
     const pollRes = await ctx.fetch(`https://api.dev.runwayml.com/v1/tasks/${id}`, { headers }, 'Runway');

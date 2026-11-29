@@ -9,20 +9,22 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   X, Play, Pause, SkipBack, ZoomIn, ZoomOut, RefreshCw, Wand2, Plus,
   Scissors, Trash2, RotateCcw, Music, Link2, Link2Off, Download, AlertTriangle,
-  GitCompare, FolderOpen, Zap
+  GitCompare, FolderOpen, Zap, Pin, PinOff
 } from 'lucide-react';
 
 import { apiFetch, resolveAssetUrl } from '../client.js';
 import {
-  collectSourcePaths,
+  collectSources,
   createAudioClip,
   createAudioTrack,
   createBinItem,
   createVideoClip,
   deriveAudioClipsForShots,
   deriveVideoClips,
-  pickDefaultSettings
+  pickDefaultSettings,
+  resolveBinItem
 } from './model.js';
+import { followClips, pinClips, repinClips } from '../project/commands.js';
 import {
   makeContext, normalize, buildTimeline, setSmart,
   setClipTrim, clearClipTrim, moveClipToTime, setTransition,
@@ -45,9 +47,14 @@ import './edit.css';
 const ZOOM_STEPS = [2, 4, 8, 16, 32, 64, 128];
 const DEFAULT_TRANSITION_SECONDS = 0.5;
 
+// `project` is the project document: the edit resolves every clip through its
+// scenes, takes and media. `onAddMedia(path, facts)` files a newly imported
+// file in the project and returns its media id, which is what a clip or a bin
+// entry stores.
 export default function EditView({
-  scenes, edit, setEdit, videoDuration, onClose, onToast, onJobStart, onJobUpdate, banner
+  project, edit, setEdit, onAddMedia, videoDuration, onClose, onToast, onJobStart, onJobUpdate, banner
 }) {
+  const scenes = project.scenes;
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -95,8 +102,9 @@ export default function EditView({
   );
 
   const ctx = useMemo(
-    () => makeContext(scenes, edit.durations, Number(videoDuration) || 5),
-    [scenes, edit.durations, videoDuration]
+    () => makeContext(project, edit.durations, Number(videoDuration) || 5),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project.scenes, project.takes, project.media, edit.durations, videoDuration]
   );
   const timeline = useMemo(() => buildTimeline(edit, ctx), [edit, ctx]);
 
@@ -131,31 +139,38 @@ export default function EditView({
   // How the shot list has drifted from the timeline. Offered rather than
   // applied: re-generating a take is picked up for free, but reordering or
   // deleting behind the user's back would throw away real cutting work.
-  const diff = useMemo(() => diffShots(edit, scenes), [edit, scenes]);
+  const diff = useMemo(() => diffShots(edit, ctx), [edit, ctx]);
   const [showChanges, setShowChanges] = useState(false);
+  const [showPins, setShowPins] = useState(false);
 
   // --- measurement ----------------------------------------------------------
 
-  const sourcePaths = useMemo(() => collectSourcePaths(edit, scenes), [edit, scenes]);
-  const pathKey = sourcePaths.join('|');
+  // Probe results are kept under the media id, so they survive a file being
+  // moved or renamed; the probe itself is asked about a path.
+  const sources = useMemo(() => collectSources(edit, ctx), [edit, ctx]);
+  const sourceKey = sources.map(source => source.mediaId).join('|');
 
   useEffect(() => {
     let cancelled = false;
-    const unmeasured = sourcePaths.filter(path => !edit.durations[path]);
+    const unmeasured = sources.filter(source => !edit.durations[source.mediaId]);
     if (unmeasured.length === 0) return undefined;
 
     setProbing(true);
-    probeMissing(unmeasured, edit.durations)
-      .then(fresh => {
+    probeMissing(unmeasured.map(source => source.path))
+      .then(byPath => {
+        const fresh = {};
+        unmeasured.forEach(source => {
+          if (byPath[source.path]) fresh[source.mediaId] = byPath[source.path];
+        });
         if (cancelled || Object.keys(fresh).length === 0) return;
         setEdit(previous => {
           const durations = { ...previous.durations, ...fresh };
           const settings = previous.settings.resolutionAuto
-            ? pickDefaultSettings(collectSourcePaths(previous, scenes), durations, previous.settings)
+            ? pickDefaultSettings(collectSources(previous, project).map(source => source.mediaId), durations, previous.settings)
             : previous.settings;
           return normalize(
             { ...previous, durations, settings },
-            makeContext(scenes, durations, Number(videoDuration) || 5)
+            makeContext(project, durations, Number(videoDuration) || 5)
           );
         });
       })
@@ -163,7 +178,7 @@ export default function EditView({
 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathKey]);
+  }, [sourceKey]);
 
   // Give every picture clip that has a soundtrack that soundtrack, on an audio
   // track below it and pinned to it. Keyed on `ctx` rather than on a drop or an
@@ -195,10 +210,10 @@ export default function EditView({
   useEffect(() => {
     if (autoPopulated.current) return;
     if (edit.video.length > 0) { autoPopulated.current = true; return; }
-    const clips = deriveVideoClips(scenes);
+    const clips = deriveVideoClips(project);
     if (clips.length === 0) return;
     autoPopulated.current = true;
-    setEdit(previous => normalize(withDerivedAudio({ ...previous, video: clips }, scenes), ctx));
+    setEdit(previous => normalize(withDerivedAudio({ ...previous, video: clips }, project), ctx));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenes]);
 
@@ -258,8 +273,8 @@ export default function EditView({
 
   // A handle on the live document, for poking at from the console.
   useEffect(() => {
-    if (import.meta.env.DEV) window.__mmEdit = { edit, scenes, ctx };
-  }, [edit, scenes, ctx]);
+    if (import.meta.env.DEV) window.__mmEdit = { edit, project, ctx };
+  }, [edit, project, ctx]);
 
   // engine.seek clamps and its onTime callback writes the store.
   const seek = useCallback((time) => {
@@ -336,10 +351,51 @@ export default function EditView({
     setShowChanges(false);
   };
 
+  // --- pinned and following clips ---------------------------------------------
+  //
+  // A clip made since the new project format is pinned to one take; a clip
+  // from an older cut follows its shot. Either can be switched, one clip at a
+  // time from the inspector or all at once from here, and a pinned clip whose
+  // shot has moved on can be brought up to date.
+
+  const pinnedCount = timeline.video.filter(entry => entry.pinned).length;
+  const behindCount = timeline.video.filter(entry => entry.behind).length;
+  const followCount = (edit.video || []).filter(clip => clip.source?.kind === 'shot').length;
+
+  const pinAll = (clipIds = null) => setEdit(previous => {
+    const pinned = pinClips(previous, project.scenes, project.takes);
+    if (!clipIds) return normalize(pinned, ctx);
+    // Narrowed: keep the pin only on the named clips and their linked sound.
+    const only = new Set(clipIds);
+    const keep = (clip, before) => (only.has(clip.id) || only.has(clip.detachedFrom) ? clip : before);
+    return normalize({
+      ...pinned,
+      video: pinned.video.map((clip, index) => keep(clip, previous.video[index])),
+      audio: pinned.audio.map((track, t) => ({
+        ...track,
+        clips: track.clips.map((clip, index) => keep(clip, previous.audio[t].clips[index]))
+      }))
+    }, ctx);
+  });
+  const withCompanions = (edit_, clipIds) => {
+    if (!clipIds) return null;
+    const ids = new Set(clipIds);
+    (edit_.audio || []).forEach(track => (track.clips || []).forEach(clip => {
+      if (ids.has(clip.detachedFrom)) ids.add(clip.id);
+    }));
+    return [...ids];
+  };
+  const followAll = (clipIds = null) => setEdit(previous => (
+    normalize(followClips(previous, project.takes, withCompanions(previous, clipIds)), ctx)
+  ));
+  const repinAll = (clipIds = null) => setEdit(previous => (
+    normalize(repinClips(previous, project.scenes, project.takes, withCompanions(previous, clipIds)), ctx)
+  ));
+
   const rebuildFromShots = () => {
-    // Imported (asset-kind) clips are real cutting work, not derivable from
+    // Imported (media) clips are real cutting work, not derivable from
     // the shot list — keep them, appended after the fresh sequence, and say so.
-    const imported = (edit.video || []).filter(clip => clip.source?.kind === 'asset');
+    const imported = (edit.video || []).filter(clip => clip.source?.kind === 'media');
     if (imported.length > 0) {
       const ok = window.confirm(
         `Rebuild the running order from the shot list?\n\n`
@@ -348,9 +404,9 @@ export default function EditView({
       if (!ok) return;
     }
     setEdit(previous => {
-      const kept = (previous.video || []).filter(clip => clip.source?.kind === 'asset');
+      const kept = (previous.video || []).filter(clip => clip.source?.kind === 'media');
       return normalize(
-        withDerivedAudio({ ...previous, video: [...deriveVideoClips(scenes), ...kept] }, scenes),
+        withDerivedAudio({ ...previous, video: [...deriveVideoClips(project), ...kept] }, project),
         ctx
       );
     });
@@ -376,8 +432,9 @@ export default function EditView({
 
       const at = timeStore.get();
       const track = createAudioTrack(file.name.replace(/\.[^.]+$/, ''));
+      const mediaId = onAddMedia(data.filePath, { kind: 'audio', name: file.name, origin: { type: 'imported' } });
       const clip = createAudioClip(
-        { kind: 'asset', path: data.filePath, name: file.name, stream: 'audio' },
+        { kind: 'media', mediaId, stream: 'audio' },
         { start: at }
       );
       setEdit(previous => addAudioClip(
@@ -409,7 +466,8 @@ export default function EditView({
         const res = await apiFetch('/api/upload', { method: 'POST', body });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'upload failed');
-        const item = createBinItem({ path: data.filePath, name: file.name, type: binTypeFor(file) });
+        const mediaId = onAddMedia(data.filePath, { kind: binTypeFor(file), name: file.name, origin: { type: 'imported' } });
+        const item = createBinItem({ mediaId });
         setEdit(previous => ({ ...previous, bin: [...(previous.bin || []), item] }));
       } catch (error) {
         onToast?.(`Could not import ${file.name}: ${error.message}`, 'error');
@@ -419,16 +477,21 @@ export default function EditView({
 
   /** Add files already in the project folder — no copy, they are already assets. */
   const handleAddBinItems = (entries) => {
+    // File each one first: a bin entry names media, and a file sitting in the
+    // project folder is only media once the project has a record of it.
+    const mediaIds = entries
+      .map(entry => onAddMedia(entry.path, { kind: entry.type, name: entry.name }))
+      .filter(Boolean);
     setEdit(previous => {
-      const inBin = new Set((previous.bin || []).map(item => item.path));
-      const additions = entries
-        .filter(entry => !inBin.has(entry.path))
-        .map(entry => createBinItem({ path: entry.path, name: entry.name, type: entry.type }));
+      const inBin = new Set((previous.bin || []).map(item => item.mediaId));
+      const additions = mediaIds
+        .filter((mediaId, index) => !inBin.has(mediaId) && mediaIds.indexOf(mediaId) === index)
+        .map(mediaId => createBinItem({ mediaId }));
       return additions.length ? { ...previous, bin: [...(previous.bin || []), ...additions] } : previous;
     });
   };
 
-  /** Never deletes the file; clips already on the timeline keep their own path. */
+  /** Never deletes the file; clips already on the timeline keep pointing at its media. */
   const handleRemoveBinItem = (itemId) => {
     setEdit(previous => ({ ...previous, bin: (previous.bin || []).filter(item => item.id !== itemId) }));
   };
@@ -453,7 +516,7 @@ export default function EditView({
         return;
       }
       const clip = createVideoClip(
-        { kind: 'asset', path: item.path, name: item.name, stream: item.type === 'image' ? 'image' : 'video' },
+        { kind: 'media', mediaId: item.mediaId, stream: item.type === 'image' ? 'image' : 'video' },
         edit.smart ? {} : { start: time }
       );
       const index = edit.smart ? indexForTime(time) : timeline.video.length;
@@ -469,7 +532,7 @@ export default function EditView({
     // Audio target. Video files are allowed here too — the clip pulls just the
     // file's audio stream.
     const clip = createAudioClip(
-      { kind: 'asset', path: item.path, name: item.name, stream: 'audio' },
+      { kind: 'media', mediaId: item.mediaId, stream: 'audio' },
       { start: Math.max(0, time) }
     );
     if (resolvedTarget.trackId) {
@@ -648,6 +711,41 @@ export default function EditView({
             )}
           </div>
         )}
+        {(pinnedCount > 0 || followCount > 0) && (
+          <div className="edit-changes">
+            <button
+              className={`edit-btn ${behindCount > 0 ? 'toggle-on' : ''}`}
+              onClick={() => setShowPins(value => !value)}
+              title="Which clips hold one take, and which change with their shot"
+            >
+              <Pin size={14} /> {behindCount > 0 ? `${behindCount} behind` : `${pinnedCount} pinned`}
+            </button>
+
+            {showPins && (
+              <div className="edit-changes-menu">
+                {behindCount > 0 && (
+                  <button className="edit-btn primary" onClick={() => { repinAll(); setShowPins(false); }}>
+                    <RefreshCw size={14} /> Use the selected take on {behindCount} clip{behindCount === 1 ? '' : 's'}
+                  </button>
+                )}
+                {followCount > 0 && (
+                  <button className="edit-btn" onClick={() => { pinAll(); setShowPins(false); }}>
+                    <Pin size={14} /> Pin {followCount} following clip{followCount === 1 ? '' : 's'} to the take shown now
+                  </button>
+                )}
+                {pinnedCount > 0 && (
+                  <button className="edit-btn" onClick={() => { followAll(); setShowPins(false); }}>
+                    <PinOff size={14} /> Let {pinnedCount} pinned clip{pinnedCount === 1 ? '' : 's'} follow the shot
+                  </button>
+                )}
+                <p className="edit-note">
+                  A pinned clip keeps its take when its shot selects another. A
+                  following clip changes with the shot. Trims are kept either way.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
         <button
           className={`edit-btn ${binOpen ? 'toggle-on' : ''}`}
           onClick={() => setBinOpen(open => !open)}
@@ -690,7 +788,7 @@ export default function EditView({
       <div className="edit-body">
         {binOpen && (
           <MediaBin
-            bin={edit.bin || []}
+            bin={(edit.bin || []).map(item => resolveBinItem(item, project))}
             durations={edit.durations}
             onImportFiles={handleImportBinFiles}
             onAddItems={handleAddBinItems}
@@ -750,6 +848,9 @@ export default function EditView({
               onSelectCompanion={() => selectedCompanion
                 && setSelection({ kind: 'audio', id: selectedCompanion.clip.id })}
               onResetTrim={() => setEdit(previous => clearClipTrim(previous, selectedVideo.clip.id, ctx))}
+              onPin={() => pinAll([selectedVideo.clip.id])}
+              onFollow={() => followAll([selectedVideo.clip.id])}
+              onRepin={() => repinAll([selectedVideo.clip.id])}
               onDelete={handleDelete}
               onSplit={handleSplit}
             />
@@ -895,7 +996,7 @@ function RenderButton({ render, disabled, onStart, onOpen }) {
 
 function VideoInspector({
   entry, ctx, companion, onTransition, onStillSeconds, onCompanionField, onUnlink, onRelink,
-  onRemoveSound, onRestoreSound, onSelectCompanion, onResetTrim, onDelete, onSplit
+  onRemoveSound, onRestoreSound, onSelectCompanion, onResetTrim, onPin, onFollow, onRepin, onDelete, onSplit
 }) {
   const limit = maxOut(entry.clip, ctx);
   const transitionType = entry.transition?.type || 'cut';
@@ -927,6 +1028,33 @@ function VideoInspector({
           Trimmed against a different take. The in and out points were kept and
           clamped to the new source — worth a look.
         </p>
+      )}
+
+      {/* A clip of a shot either holds one take or changes with the shot. */}
+      {entry.clip.source?.kind !== 'media' && entry.resolved.kind !== 'missing' && (
+        <div className="edit-field">
+          <span>{entry.pinned ? 'Pinned to this take' : 'Follows its shot'}</span>
+          {entry.behind && (
+            <p className="edit-warning">
+              The shot has since selected a different take. This clip still
+              shows the one it was pinned to.
+            </p>
+          )}
+          {entry.behind && (
+            <button className="edit-btn primary" onClick={onRepin}>
+              <RefreshCw size={14} /> Use the selected take
+            </button>
+          )}
+          {entry.pinned ? (
+            <button className="edit-btn" onClick={onFollow} title="Change with the shot whenever it selects another take">
+              <PinOff size={14} /> Follow the shot
+            </button>
+          ) : (
+            <button className="edit-btn" onClick={onPin} title="Keep this take in the cut whatever the shot goes on to select">
+              <Pin size={14} /> Pin to this take
+            </button>
+          )}
+        </div>
       )}
 
       {/* Stills hold for an editable length — bin images and shot-stills alike. */}
@@ -1185,12 +1313,15 @@ function TransportClock({ store, duration }) {
  * rebuilt. Shot-derived dialogue tracks are dropped and rebuilt fresh; within
  * a kept track, only its asset clips survive (its shot clips would dangle).
  */
-function withDerivedAudio(edit, scenes) {
+function withDerivedAudio(edit, project) {
+  // An imported clip is one that names media and is not the placed audio of a
+  // shot (which is linked to its picture clip and is rebuilt below).
+  const imported = (clip) => clip.source?.kind === 'media' && !clip.link;
   const keptTracks = (edit.audio || [])
-    .filter(track => (track.clips || []).some(clip => clip.source?.kind === 'asset'))
-    .map(track => ({ ...track, clips: track.clips.filter(clip => clip.source?.kind === 'asset') }));
+    .filter(track => (track.clips || []).some(imported))
+    .map(track => ({ ...track, clips: track.clips.filter(imported) }));
 
-  const clips = deriveAudioClipsForShots(scenes, edit.video);
+  const clips = deriveAudioClipsForShots(project, edit.video);
   if (clips.length === 0) return { ...edit, audio: keptTracks };
   const track = createAudioTrack('Dialogue');
   return { ...edit, audio: [...keptTracks, { ...track, clips }] };

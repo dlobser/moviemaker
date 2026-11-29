@@ -4,6 +4,10 @@
 // hundreds of generated iterations that would drown one. Rows drag onto the
 // timeline via native HTML5 DnD (the bin lives outside Timeline's
 // pointer-event world, and native DnD leaves its drag state machine alone).
+//
+// A bin entry on the document names a media record. What arrives here is
+// each entry already resolved (`{ id, mediaId, path, name, type }`), and
+// `durations` is the edit's probe cache, keyed by media id.
 
 import React, { useRef, useState } from 'react';
 import { Film, Music, Image as ImageIcon, FolderOpen, Upload, X } from 'lucide-react';
@@ -32,8 +36,8 @@ export default function MediaBin({ bin, durations, onImportFiles, onAddItems, on
     }
   };
 
-  const durationLabel = (path) => {
-    const probe = durations?.[path];
+  const durationLabel = (mediaId) => {
+    const probe = durations?.[mediaId];
     if (!probe) return '';
     if (probe.isImage) return 'still';
     const seconds = Number(probe.duration);
@@ -101,7 +105,7 @@ export default function MediaBin({ bin, durations, onImportFiles, onAddItems, on
               >
                 <Icon size={12} />
                 <span className="edit-bin-name">{item.name}</span>
-                <span className="edit-bin-length">{durationLabel(item.path)}</span>
+                <span className="edit-bin-length">{durationLabel(item.mediaId)}</span>
                 <button
                   className="edit-mini"
                   title="Remove from the bin (the file and any clips already on the timeline stay)"

@@ -9,10 +9,11 @@ const { buildRenderGraph } = require('./renderGraph.js');
 const { buildWatermarkGraph } = require('./watermarkGraph.js');
 const { buildExportPlan } = require('./exportPlan.js');
 const {
-  summariseProject, revisionOf, guardRevision, guardContent
+  summariseProject, revisionOf, guardRevision, guardContent, schemaVersionOf
 } = require('./projectGuard.js');
 const { ProxyCache, readSettings: readCacheSettings, defaultWorkFolder } = require('./proxyCache.js');
 const assetOrganizer = require('./assetOrganizer.js');
+const { ledgerFor, accounted } = require('./jobLedger.js');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -195,8 +196,10 @@ function getCheckpointsDir(create = true) {
 function summariseState(state) {
   const scenes = Array.isArray(state?.scenes) ? state.scenes : [];
   const shots = scenes.reduce((total, scene) => total + (scene.shots || []).length, 0);
+  // A checkpoint may hold either project format: a v2 shot names its selected
+  // take, a v1 shot the path of its selected video.
   const withVideo = scenes.reduce((total, scene) => (
-    total + (scene.shots || []).filter(shot => shot.selectedVideo).length
+    total + (scene.shots || []).filter(shot => shot.selection?.video || shot.selectedVideo).length
   ), 0);
   return {
     scenes: scenes.length,
@@ -574,6 +577,18 @@ app.post('/api/state', (req, res) => {
 
   try {
     if (force) backupBeforeOverwrite('forced-overwrite');
+    // The first save of a project in a newer schema than the file holds. An
+    // older build cannot read the new format, so the file as it is now is
+    // kept beside the other backups before it is written over. The header is
+    // only believed when the file really is older, so it cannot be used to
+    // pile up copies.
+    let backup = null;
+    const migratedTo = Number(req.get('X-MM-Migrated')) || 0;
+    if (migratedTo > schemaVersionOf(existing) && existing) {
+      const kept = backupBeforeOverwrite(`schema-v${migratedTo}`);
+      if (!kept) throw new Error('Could not keep a copy of the project before converting it, so nothing was written.');
+      backup = path.relative(getWorkingRoot(), kept).split(path.sep).join('/');
+    }
     if (status.state === 'ok') {
       writeProjectFile(status.path, req.body);
     } else if (!writeJsonFile(target, req.body)) {
@@ -584,10 +599,36 @@ app.post('/api/state', (req, res) => {
       message: 'Project state saved successfully',
       revision: currentStateRevision(),
       target,
+      backup,
       summary: summariseProject(req.body)
     });
   } catch (error) {
     console.error('Save error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Keep the report of a schema migration beside the backup it goes with.
+ *
+ * The app shows it once; this is the copy that is still there next month,
+ * when the question is what the conversion did to a particular project and
+ * what it had to mark as unknown.
+ */
+app.post('/api/state/migration-report', (req, res) => {
+  try {
+    const report = req.body?.report;
+    if (!report || typeof report !== 'object') {
+      return res.status(400).json({ error: 'report is required' });
+    }
+    const dir = path.join(getWorkingRoot(), 'checkpoints', 'auto-backups');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const name = projectNameFromPath(getStateFilePath()).replace(/\.json$/i, '');
+    const target = path.join(dir, `${name}.v${Number(report.schemaVersion) || 2}-migration.json`);
+    if (!writeJsonFile(target, report)) throw new Error('Could not write the migration report.');
+    res.json({ path: path.relative(getWorkingRoot(), target).split(path.sep).join('/') });
+  } catch (error) {
+    console.error('Migration report error:', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -719,7 +760,7 @@ app.post('/api/project/save-as', (req, res) => {
 
 // Pull the asset library out of another project, copying its reference images
 // into this project so the result stays self-contained.
-app.post('/api/project/import-assets', (req, res) => {
+app.post('/api/project/import-assets', async (req, res) => {
   const { path: sourcePath } = req.body;
   if (!sourcePath || !fs.existsSync(sourcePath)) {
     return res.status(404).json({ error: 'Source project not found' });
@@ -728,7 +769,11 @@ app.post('/api/project/import-assets', (req, res) => {
     const source = readProjectFile(sourcePath);
     const sourceDir = path.dirname(sourcePath);
     const targetAssets = getAssetsDir();
-    const assets = source.state?.assetLibrary || [];
+    // The other project may be in either format. It is read as the current
+    // one, in memory, and each asset is taken flat, as its default look shows
+    // it: tag, text, and the paths of its images.
+    const { migrateProjectV2, assetLibraryView } = await getProjectModules();
+    const assets = assetLibraryView(migrateProjectV2(source.state || {}).state);
 
     const copyInto = (relativePath) => {
       if (!relativePath) return null;
@@ -747,10 +792,19 @@ app.post('/api/project/import-assets', (req, res) => {
       });
       const images = (asset.images || []).map(p => remap.get(p)).filter(Boolean);
       return {
-        ...asset,
-        id: `asset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        tag: asset.tag,
+        type: asset.type,
+        name: asset.name,
+        description: asset.description || '',
+        shotDescription: asset.shotDescription || '',
+        imagePrompt: asset.imagePrompt || '',
+        imageModel: asset.imageModel || null,
+        imageResolution: asset.imageResolution || null,
+        promptWrap: asset.promptWrap || null,
+        applyGlobalPrompts: Boolean(asset.applyGlobalPrompts),
         images,
-        primaryImage: remap.get(asset.primaryImage) || images[0] || null
+        primaryImage: remap.get(asset.primaryImage) || images[0] || null,
+        inputImages: (asset.inputImages || []).map(p => remap.get(p)).filter(Boolean)
       };
     });
 
@@ -901,6 +955,15 @@ const getProviders = () => (providersPromise ??= import('./frontend/src/shared/p
 // generation then writes somewhere else.
 let assetPathsPromise = null;
 const getAssetPaths = () => (assetPathsPromise ??= import('./frontend/src/shared/assetPaths.js'));
+
+// The project document's own modules, shared with the browser for the same
+// reason: the migration that reads an older file and the views that turn the
+// document's ids back into paths must not exist twice.
+let projectModulesPromise = null;
+const getProjectModules = () => (projectModulesPromise ??= Promise.all([
+  import('./frontend/src/schema/migrateV2.js'),
+  import('./frontend/src/project/views.js')
+]).then(([migrate, views]) => ({ ...migrate, ...views })));
 
 /**
  * The saved project's state, for resolving a destination given by id.
@@ -1059,15 +1122,91 @@ function assetToDataUrl(inputPath) {
   return `data:${mimeType};base64,${fs.readFileSync(assetPath).toString('base64')}`;
 }
 
+// --- THE IN-FLIGHT JOB LEDGER ---
+//
+// A generation outlives the page that asked for it: reload the page and the
+// request carries on here and at the provider, finishes, and saves its file
+// with nobody left to be told. So each one that arrives with a job id is
+// written down beside the project (jobLedger.js): when it starts, when the
+// provider names the request, and how it ends. A page that comes back reads
+// the ledger and records what finished without it.
+
+/**
+ * Run one generation with the project's ledger keeping account of it.
+ *
+ * `run(ctx)` does the work and resolves to the path of the file. The answer is
+ * the `{ filePath, provider }` every generation route replies with: the
+ * adapter reports what the provider said about the request (an id, a seed) as
+ * it goes, and it comes back beside the path so the take that is recorded can
+ * name the request that made it. A field the provider did not give stays null,
+ * which reads as unknown.
+ *
+ * A request without a `jobId` is run exactly as before, unaccounted.
+ */
+async function runAccounted(req, res, { kind, model = null, destination = null }, run) {
+  const config = readJsonFile(CONFIG_FILE);
+  const { withProviderReport } = await getProviders();
+  // Held for the life of the request: a project opened meanwhile has a ledger
+  // of its own, and this request belongs on the one it began under.
+  const root = getWorkingRoot();
+  return accounted(
+    ledgerFor(root),
+    res,
+    { jobId: req.body?.jobId, kind, model, context: req.body?.jobContext },
+    async (report) => {
+      const base = buildProviderCtx(config, destination);
+      const { ctx, provider } = withProviderReport(report ? { ...base, report } : base);
+      return { filePath: await run(ctx), provider };
+    },
+    {
+      // A finished file is saved under whichever project is open when it
+      // arrives. If that is no longer the one this request began under, its
+      // ledger must not offer a path that project does not have.
+      misfiled: (filePath) => (getWorkingRoot() === root
+        ? null
+        : `Another project was opened while this was running, and the file was saved there: ${path.join(getWorkingRoot(), String(filePath))}`)
+    }
+  );
+}
+
+/** The request as the adapters know it: without the ledger's own fields. */
+function generationRequest(body) {
+  const { jobId: _jobId, jobContext: _jobContext, ...request } = body || {};
+  return request;
+}
+
+// What the server is running, or ran with nobody left to tell.
+app.get('/api/jobs/ledger', (req, res) => {
+  try {
+    res.json({ entries: ledgerFor(getWorkingRoot()).list() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// The page has recorded these and saved the project with them in it.
+app.post('/api/jobs/ledger/forget', (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter(id => typeof id === 'string') : [];
+    ledgerFor(getWorkingRoot()).forget(ids);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // --- IMAGE GENERATION PROXY ---
 // Dispatch and per-provider request shaping live in the shared module; this
 // route is transport only. The HTTP shape is unchanged.
 app.post('/api/image/generate', async (req, res) => {
-  const config = readJsonFile(CONFIG_FILE);
   try {
     const { generateImage } = await getProviders();
-    const filePath = await generateImage(req.body, buildProviderCtx(config, req.body.destination));
-    res.json({ filePath });
+    const request = generationRequest(req.body);
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'image', model: request.provider, destination: request.destination },
+      ctx => generateImage(request, ctx)
+    ));
   } catch (error) {
     console.error('Image Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1076,11 +1215,14 @@ app.post('/api/image/generate', async (req, res) => {
 
 // --- VIDEO GENERATION PROXY ---
 app.post('/api/video/generate', async (req, res) => {
-  const config = readJsonFile(CONFIG_FILE);
   try {
     const { generateVideo } = await getProviders();
-    const filePath = await generateVideo(req.body, buildProviderCtx(config, req.body.destination));
-    res.json({ filePath });
+    const request = generationRequest(req.body);
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'video', model: request.videoModel || request.provider, destination: request.destination },
+      ctx => generateVideo(request, ctx)
+    ));
   } catch (error) {
     console.error('Video Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1153,8 +1295,11 @@ app.post('/api/lipsync', async (req, res) => {
 
   try {
     const { runLipSync } = await getProviders();
-    const filePath = await runLipSync({ videoPath, audioPath }, buildProviderCtx(config));
-    res.json({ filePath });
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'lipsync', model: 'fal-ai/sync-lipsync' },
+      ctx => runLipSync({ videoPath, audioPath }, ctx)
+    ));
   } catch (error) {
     console.error('Lip Sync API Error:', error);
     res.status(500).json({ error: error.message });
@@ -1604,10 +1749,16 @@ app.post('/api/export', async (req, res) => {
         .filter(Boolean)
       : [];
 
+    // The planner reads paths: a shot's outputs and what it sent, an asset's
+    // images, the board. The saved project holds ids, so it is read through
+    // the same views the app draws from, after the same in-memory migration
+    // if the file is still in the older format.
+    const { migrateProjectV2, scenesView, assetLibraryView, referencesView } = await getProjectModules();
+    const document = migrateProjectV2(state).state;
     const plan = buildExportPlan({
-      scenes: state.scenes || [],
-      assetLibrary: state.assetLibrary || [],
-      referenceImages: state.referenceImages || [],
+      scenes: scenesView(document),
+      assetLibrary: assetLibraryView(document),
+      referenceImages: referencesView(document),
       checkpoints
     });
 

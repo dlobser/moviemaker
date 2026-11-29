@@ -85,17 +85,49 @@ function shotsOf(state) {
   return (state?.scenes || []).flatMap(scene => scene.shots || []);
 }
 
+// A snapshot is whatever the autosave wrote: the v2 document now, the v1 blob
+// in history kept from before. Both are read here, so a label never depends
+// on which one an entry happens to be.
+const isV2 = (state) => Boolean(state?.media) && typeof state.media === 'object' && !Array.isArray(state.media);
+const mediaOf = (state) => Object.values(state?.media || {}).filter(record => record && typeof record === 'object');
+
 function counts(state) {
+  const v2 = isV2(state);
+  const files = v2 ? mediaOf(state).filter(record => !record.archived) : [];
   return {
     scenes: (state?.scenes || []).length,
     shots: shotsOf(state).length,
     assets: (state?.assetLibrary || []).length,
-    references: (state?.referenceImages || []).length,
-    images: (state?.imageGallery || []).length,
-    videos: (state?.videoGallery || []).length,
+    references: v2 ? files.filter(record => record.reference).length : (state?.referenceImages || []).length,
+    images: v2 ? files.filter(record => record.kind === 'image').length : (state?.imageGallery || []).length,
+    videos: v2 ? files.filter(record => record.kind === 'video').length : (state?.videoGallery || []).length,
     snippets: (state?.promptSnippets || []).length,
     clips: (state?.edit?.video || []).length
   };
+}
+
+/** What a shot shows, as something two snapshots can be compared on. */
+const chosen = (shot, kind) => (
+  shot?.selection ? (shot.selection[kind] ?? null) : (shot?.[kind === 'image' ? 'selectedImage' : 'selectedVideo'] ?? null)
+);
+
+/** How many results each shot has, by shot id. */
+function resultCounts(state) {
+  const out = new Map();
+  if (isV2(state)) {
+    for (const take of Object.values(state?.takes || {})) {
+      const shotId = take?.owner?.shotId;
+      if (shotId) out.set(shotId, (out.get(shotId) || 0) + 1);
+    }
+    return out;
+  }
+  for (const shot of shotsOf(state)) {
+    const outputs = [...(shot.imagePrompts || []), ...(shot.videoPrompts || [])]
+      .reduce((total, group) => total + (group.outputs || []).length, 0);
+    // v1 compared the number of groups; a new group always meant a new output.
+    out.set(shot.id, outputs + (shot.imagePrompts || []).length + (shot.videoPrompts || []).length);
+  }
+  return out;
 }
 
 const COUNT_NOUNS = [
@@ -127,18 +159,19 @@ export function describeChange(before, after) {
   const beforeShots = shotsOf(before);
   const afterShots = shotsOf(after);
   const beforeById = new Map(beforeShots.map(shot => [shot.id, shot]));
+  const beforeResults = resultCounts(before);
+  const afterResults = resultCounts(after);
 
   for (const shot of afterShots) {
     const previous = beforeById.get(shot.id);
     if (!previous) continue;
 
-    if (previous.selectedImage !== shot.selectedImage) return `image choice on ${shot.name || 'a shot'}`;
-    if (previous.selectedVideo !== shot.selectedVideo) return `video choice on ${shot.name || 'a shot'}`;
+    if (chosen(previous, 'image') !== chosen(shot, 'image')) return `image choice on ${shot.name || 'a shot'}`;
+    if (chosen(previous, 'video') !== chosen(shot, 'video')) return `video choice on ${shot.name || 'a shot'}`;
     if (SHOT_TEXT_FIELDS.some(field => previous[field] !== shot[field])) {
       return `edit to ${shot.name || 'a shot'}`;
     }
-    if ((previous.imagePrompts || []).length !== (shot.imagePrompts || []).length
-      || (previous.videoPrompts || []).length !== (shot.videoPrompts || []).length) {
+    if ((beforeResults.get(shot.id) || 0) !== (afterResults.get(shot.id) || 0)) {
       return `generation on ${shot.name || 'a shot'}`;
     }
   }
@@ -152,7 +185,8 @@ export function describeChange(before, after) {
   if (renamed) return `rename scene to ${renamed.name}`;
 
   if (JSON.stringify(before?.promptSettings || {}) !== JSON.stringify(after?.promptSettings || {})) return 'prompt settings';
-  if (JSON.stringify(before?.refAssignments || []) !== JSON.stringify(after?.refAssignments || [])) return 'reference assignment';
+  const assignments = (state) => (isV2(state) ? state.bindings : state?.refAssignments) || [];
+  if (JSON.stringify(assignments(before)) !== JSON.stringify(assignments(after))) return 'reference assignment';
   if (JSON.stringify(before?.assetLibrary || []) !== JSON.stringify(after?.assetLibrary || [])) return 'asset edit';
   if (JSON.stringify(before?.edit || {}) !== JSON.stringify(after?.edit || {})) return 'timeline edit';
 

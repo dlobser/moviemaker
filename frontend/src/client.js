@@ -14,7 +14,7 @@ import {
   readProjectState, writeProjectState, listAssetImages, listAssetMedia,
   importFile, getAssetObjectUrl, getActiveName, getActiveHandle, organizeAssets,
   isFileSystemAccessSupported,
-  listCheckpoints, writeCheckpoint, readCheckpoint, deleteCheckpoint
+  listCheckpoints, writeCheckpoint, readCheckpoint, deleteCheckpoint, writeMigrationReport
 } from './static/fileSystem.js';
 import { generateText, listModels, generateImage, generateVideo, runLipSync } from './static/providers.js';
 
@@ -116,11 +116,17 @@ export async function apiFetch(path, options = {}) {
       // the normal first-run state, not a failure.
       if (!getActiveHandle()) return asResponse(DEFAULT_STATE);
       if (options.method === 'POST') {
-        await writeProjectState(body);
-        return asResponse({ message: 'saved' });
+        // The first save in a newer format keeps a copy of the file as it was.
+        const migratedTo = Number(options.headers?.['X-MM-Migrated']) || 0;
+        const { backup } = await writeProjectState(body, { migratedTo });
+        return asResponse({ message: 'saved', backup });
       }
       const state = await readProjectState();
       return asResponse(state || DEFAULT_STATE);
+    }
+    if (route === '/api/state/migration-report') {
+      if (!getActiveHandle() || !body?.report) return asResponse({ path: null });
+      return asResponse({ path: await writeMigrationReport(body.report) });
     }
 
     // --- checkpoints ---
@@ -186,14 +192,16 @@ export async function apiFetch(path, options = {}) {
       const provider = new URLSearchParams(path.split('?')[1] || '').get('provider');
       return asResponse(await listModels(provider, credentials));
     }
+    // Each of these also hands back what the provider said about the request
+    // (an id, a seed), the same shape the server replies with.
     if (route === '/api/image/generate') {
-      return asResponse({ filePath: await generateImage(body, credentials) });
+      return asResponse(await generateImage(body, credentials));
     }
     if (route === '/api/video/generate') {
-      return asResponse({ filePath: await generateVideo(body, credentials) });
+      return asResponse(await generateVideo(body, credentials));
     }
     if (route === '/api/lipsync') {
-      return asResponse({ filePath: await runLipSync(body, credentials) });
+      return asResponse(await runLipSync(body, credentials));
     }
 
     // --- things a page genuinely cannot do ---

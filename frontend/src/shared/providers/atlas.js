@@ -7,6 +7,7 @@
 //   GET  https://api.atlascloud.ai/api/v1/model/prediction/ID  -> { data: { status, outputs } }
 
 import { describeFalError } from './fal.js';
+import { reportProvider } from './report.js';
 // Google's ratio vocabulary is Google's whether the request goes direct or
 // through an aggregator: Atlas documents exactly the same ten values for
 // `aspect_ratio` on its Gemini image endpoints. One table, not two that drift.
@@ -44,6 +45,7 @@ export async function callAtlasModel(endpoint, candidates, ctx) {
 
   const predictionId = JSON.parse(submitBody)?.data?.id;
   if (!predictionId) throw new Error('Atlas Cloud returned no prediction id.');
+  reportProvider(ctx, { requestId: predictionId, endpoint });
 
   // Which body Atlas took. A ladder that reshapes the request until one is
   // accepted is only debuggable if the failure can say what was accepted —

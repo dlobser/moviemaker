@@ -3,6 +3,8 @@
 //   GET  https://platform.higgsfield.ai/requests/{id}/status
 // Auth is a combined "Key {key}:{secret}" bearer.
 
+import { reportProvider } from './report.js';
+
 const HIGGSFIELD_BASE = 'https://platform.higgsfield.ai';
 
 function authHeader(credentials) {
@@ -23,10 +25,11 @@ export async function callHiggsfieldModel(modelId, input, ctx) {
   if (!submit.ok) throw new Error(`Higgsfield submission failed (${submit.status}): ${await submit.text()}`);
 
   const submitData = await submit.json();
+  const requestId = submitData.request_id || submitData.id;
+  reportProvider(ctx, { requestId, endpoint: modelId });
   // Some models return inline on the first response.
   if (submitData.status === 'completed') return submitData;
 
-  const requestId = submitData.request_id || submitData.id;
   const statusUrl = submitData.status_url || `${HIGGSFIELD_BASE}/requests/${requestId}/status`;
 
   for (let attempt = 0; attempt < 120; attempt++) {

@@ -8,20 +8,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createAudioClip, createAudioTrack, createEmptyEdit, deriveVideoClips } from './model.js';
+import { createAudioClip, createAudioTrack, createEmptyEdit, createVideoClip, deriveVideoClips } from './model.js';
 import {
   makeContext, normalize, buildTimeline, setClipTrim, setTransition, addAudioClip, findAudioClip
 } from './timing.js';
 import {
-  diffShots, insertNewShots, pruneOrphans, matchStoryOrder, reconcile, storyOrder
+  diffShots as diffProject, insertNewShots, pruneOrphans, matchStoryOrder, reconcile, storyOrder as storyOrderOf
 } from './reconcile.js';
+import { byMedia, mediaId, projectOf, shotOf, takeId } from './testProject.js';
 
-const durations = {
+const pathDurations = {
   'assets/a.mp4': { duration: 5, width: 1920, height: 1080, fps: 24, hasAudio: true },
   'assets/b.mp4': { duration: 4, width: 1920, height: 1080, fps: 24, hasAudio: true },
   'assets/c.mp4': { duration: 3, width: 1920, height: 1080, fps: 24, hasAudio: true },
   'assets/d.mp4': { duration: 2, width: 1920, height: 1080, fps: 24, hasAudio: true }
 };
+const durations = byMedia(pathDurations);
 
 const shot = (id, path) => ({ id, name: id.toUpperCase(), selectedVideo: path });
 
@@ -30,14 +32,21 @@ const baseScenes = [
   { id: 'sc2', shots: [shot('c', 'assets/c.mp4')] }
 ];
 
-const ctxFor = (scenes) => makeContext(scenes, durations, 5);
+// The shot lists below are written the short, path-based way; the edit reads
+// the v2 records they imply. Takes of the base list stay on record whatever a
+// test's own list looks like, the way a real document keeps them.
+const baseProject = projectOf(baseScenes, Object.keys(pathDurations));
+const projectFor = (scenes) => projectOf(scenes, [], baseProject);
+const ctxFor = (scenes) => makeContext(projectFor(scenes), durations, 5);
 const ctx = ctxFor(baseScenes);
+const diffShots = (edit, scenes) => diffProject(edit, projectFor(scenes));
+const storyOrder = (scenes) => storyOrderOf(projectFor(scenes));
 
 function assembled(scenes = baseScenes) {
-  return normalize({ ...createEmptyEdit(), video: deriveVideoClips(scenes) }, ctxFor(scenes));
+  return normalize({ ...createEmptyEdit(), video: deriveVideoClips(projectFor(scenes)) }, ctxFor(scenes));
 }
 
-const shotIds = (edit) => edit.video.map(clip => clip.source.shotId);
+const shotIds = (edit) => edit.video.map(shotOf);
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // --- diffing ----------------------------------------------------------------
@@ -98,8 +107,8 @@ test('inserting leaves existing trims and transitions alone', () => {
   const after = insertNewShots(withDissolve, scenes, ctxFor(scenes));
 
   assert.deepEqual(shotIds(after), ['a', 'b', 'new', 'c']);
-  const b = after.video.find(c => c.source.shotId === 'b');
-  const c = after.video.find(c => c.source.shotId === 'c');
+  const b = after.video.find(c => shotOf(c) === 'b');
+  const c = after.video.find(c => shotOf(c) === 'c');
   assert.equal(round(b.out), 2, 'trim survived');
   assert.deepEqual(c.transition, { type: 'dissolve', duration: 0.5 }, 'transition survived');
 });
@@ -117,7 +126,7 @@ test('audio linked to a deleted shot goes with it', () => {
   const base = assembled();
   const track = createAudioTrack('VO');
   const clip = createAudioClip(
-    { kind: 'asset', path: 'assets/a.mp4' },
+    { kind: 'media', mediaId: mediaId('assets/a.mp4'), stream: 'audio' },
     { link: { clipId: base.video[1].id, offset: 0 } }
   );
   const withAudio = addAudioClip({ ...base, audio: [track] }, track.id, clip);
@@ -132,7 +141,7 @@ test('audio linked to a deleted shot goes with it', () => {
 test('unlinked audio survives a prune', () => {
   const base = assembled();
   const track = createAudioTrack('Music');
-  const clip = createAudioClip({ kind: 'asset', path: 'assets/a.mp4' }, { start: 1 });
+  const clip = createAudioClip({ kind: 'media', mediaId: mediaId('assets/a.mp4'), stream: 'audio' }, { start: 1 });
   const withAudio = addAudioClip({ ...base, audio: [track] }, track.id, clip);
 
   const scenes = [{ id: 'sc1', shots: [shot('a', 'assets/a.mp4')] }];
@@ -157,8 +166,8 @@ test('matching story order rearranges without discarding any work', () => {
   const after = matchStoryOrder(withDissolve, scenes, ctxFor(scenes));
   assert.deepEqual(shotIds(after), ['c', 'a', 'b']);
 
-  const a = after.video.find(c => c.source.shotId === 'a');
-  const b = after.video.find(c => c.source.shotId === 'b');
+  const a = after.video.find(c => shotOf(c) === 'a');
+  const b = after.video.find(c => shotOf(c) === 'b');
   assert.equal(round(a.out), 2, 'trim survived the reorder');
   assert.deepEqual(b.transition, { type: 'dissolve', duration: 0.5 }, 'transition survived');
 });
@@ -195,6 +204,42 @@ test('clips split off a shot travel with the part of the edit they sit in', () =
 
   const after = matchStoryOrder(duplicated, baseScenes, ctx);
   assert.deepEqual(shotIds(after), ['a', 'a', 'b', 'c']);
+});
+
+// --- pinned and following clips together ---------------------------------------
+
+test('a new shot arrives as a clip pinned to the take it shows', () => {
+  const scenes = [...baseScenes, { id: 'sc3', shots: [shot('d', 'assets/d.mp4')] }];
+  const after = insertNewShots(assembled(baseScenes), scenes, ctxFor(scenes));
+  assert.deepEqual(after.video.at(-1).source, { kind: 'take', takeId: takeId('d', 'assets/d.mp4') });
+});
+
+test('a clip belongs to its shot whether it follows it or is pinned to one of its takes', () => {
+  const following = normalize({
+    ...createEmptyEdit(),
+    video: ['a', 'b', 'c'].map(id => createVideoClip({ kind: 'shot', shotId: id }))
+  }, ctx);
+  assert.equal(diffShots(following, baseScenes).total, 0);
+
+  // A shot that moved on to a new take is still placed by a clip pinned to
+  // its old one: the take is on record and still that shot's.
+  const reselected = [
+    { id: 'sc1', shots: [shot('a', 'assets/d.mp4'), shot('b', 'assets/b.mp4')] },
+    { id: 'sc2', shots: [shot('c', 'assets/c.mp4')] }
+  ];
+  assert.equal(diffShots(assembled(), reselected).total, 0);
+
+  const mixed = normalize({ ...assembled(), video: [following.video[2], ...assembled().video.slice(0, 2)] }, ctx);
+  assert.equal(diffShots(mixed, baseScenes).reordered, true);
+  assert.deepEqual(shotIds(matchStoryOrder(mixed, baseScenes, ctx)), ['a', 'b', 'c']);
+});
+
+test('a clip pinned to a take that is gone is an orphan and is pruned with the rest', () => {
+  const base = assembled();
+  const ghost = createVideoClip({ kind: 'take', takeId: 't:gone:assets/x.mp4' });
+  const edit = normalize({ ...base, video: [...base.video, ghost] }, ctx);
+  assert.deepEqual(diffShots(edit, baseScenes).orphaned, [ghost.id]);
+  assert.deepEqual(shotIds(pruneOrphans(edit, baseScenes, ctx)), ['a', 'b', 'c']);
 });
 
 // --- the whole thing --------------------------------------------------------
