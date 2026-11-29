@@ -15,6 +15,8 @@
 // the static build reaches it directly and needs no CORS proxy. Verified
 // against a real OPTIONS pre-flight, not assumed from the docs.
 
+import { reportProvider } from './report.js';
+
 const VENICE_BASE = 'https://api.venice.ai/api/v1';
 
 // How long to wait on a queued video, and how often to ask.
@@ -443,6 +445,7 @@ export async function generateVideo({ modelPath, prompt, resolution, duration, i
 
   const queued = JSON.parse(submitBody);
   if (!queued.queue_id) throw new Error('Venice.ai returned no queue id.');
+  reportProvider(ctx, { requestId: queued.queue_id, endpoint: modelPath });
 
   // Which fields the request went out with, and in which form the frames
   // travelled. A failure that arrives minutes later is only debuggable if it

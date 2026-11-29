@@ -192,14 +192,16 @@ export async function apiFetch(path, options = {}) {
       const provider = new URLSearchParams(path.split('?')[1] || '').get('provider');
       return asResponse(await listModels(provider, credentials));
     }
+    // Each of these also hands back what the provider said about the request
+    // (an id, a seed), the same shape the server replies with.
     if (route === '/api/image/generate') {
-      return asResponse({ filePath: await generateImage(body, credentials) });
+      return asResponse(await generateImage(body, credentials));
     }
     if (route === '/api/video/generate') {
-      return asResponse({ filePath: await generateVideo(body, credentials) });
+      return asResponse(await generateVideo(body, credentials));
     }
     if (route === '/api/lipsync') {
-      return asResponse({ filePath: await runLipSync(body, credentials) });
+      return asResponse(await runLipSync(body, credentials));
     }
 
     // --- things a page genuinely cannot do ---

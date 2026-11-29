@@ -13,6 +13,10 @@
 //     capabilities: { direct: bool }      // false: no-CORS providers (Runway/Kling) unreachable,
 //   }                                     //        and Anthropic needs its browser header
 //
+// An adapter also says what the provider told it about the request — an id, a
+// seed — through `ctx.report`, when the host supplies one (see ./report.js).
+// The return value of a generation stays the path of the file.
+//
 // Per-model facts (limits, counts, required inputs) live in the catalog;
 // per-provider request shaping (field aliases, endpoint swaps, retry ladders,
 // polling) lives in the adapter files here. Routing is the only logic in this
@@ -30,6 +34,7 @@ import * as runway from './runway.js';
 import * as kling from './kling.js';
 
 export { resolveRouting, routesToHiggsfield, routesToFal, isHiggsfieldModel } from './routing.js';
+export { reportProvider, withProviderReport } from './report.js';
 export { runLipSync } from './fal.js';
 export { GEMINI_TEXT_DEFAULT, GEMINI_FALLBACK_MODELS, resolveGeminiTextModel } from './google.js';
 

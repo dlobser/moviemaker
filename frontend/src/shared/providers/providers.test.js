@@ -26,7 +26,8 @@ import {
   GEMINI_TEXT_DEFAULT, resolveGeminiTextModel, suggestedGeminiModel
 } from './google.js';
 import { dalleSize } from './openai.js';
-import { generateImage, generateVideo, generateText } from './index.js';
+import { generateImage, generateVideo, generateText, reportProvider, withProviderReport } from './index.js';
+import { callHiggsfieldModel } from './higgsfield.js';
 
 // --- routing ---------------------------------------------------------------
 
@@ -1143,6 +1144,84 @@ test('a retirement whose replacement also fails says so, once', async () => {
     /gemini-9-flash was refused as well/
   );
   assert.equal(calls, 2);
+});
+
+// --- what the provider said about the request -----------------------------------
+//
+// A take records the request id, the seed and the endpoint that made it. The
+// adapters know them and used to drop them; now they report them to a host
+// that asks, and the return value is still just the path of the file.
+
+test('a host that asks is told the request id, the endpoint and the seed', async (t) => {
+  // The Fal queue waits five seconds between polls; the clock is stood in for.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ctx, provider } = withProviderReport({
+    credentials: { falKey: 'k' },
+    saveRemote: async () => 'assets/out.png',
+    fetch: async (url) => {
+      if (url === 'https://queue.fal.run/fal-ai/flux/schnell') {
+        return { ok: true, json: async () => ({ request_id: 'req_42' }) };
+      }
+      if (url.endsWith('/status')) return { ok: true, json: async () => ({ status: 'COMPLETED' }) };
+      return { ok: true, json: async () => ({ images: [{ url: 'https://cdn.example/out.png' }], seed: 1234 }) };
+    }
+  });
+  assert.deepEqual(provider, { requestId: null, seed: null, modelVersion: null, endpoint: null }, 'unknown until told');
+
+  const pending = generateImage({ provider: 'fal-ai/flux/schnell', prompt: 'x', resolution: '16:9' }, ctx);
+  let settled = false;
+  pending.finally(() => { settled = true; });
+  while (!settled) {
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(5000);
+  }
+
+  assert.equal(await pending, 'assets/out.png', 'the adapter still answers with the path of the file');
+  assert.deepEqual(provider, { requestId: 'req_42', seed: 1234, modelVersion: null, endpoint: 'fal-ai/flux/schnell' });
+});
+
+test('the request id is known as soon as the request is accepted, even if it then fails', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ctx, provider } = withProviderReport({
+    credentials: { falKey: 'k' },
+    fetch: async (url) => {
+      if (url.endsWith('/status')) return { ok: true, json: async () => ({ status: 'FAILED', error: 'content policy' }) };
+      return { ok: true, json: async () => ({ request_id: 'req_doomed' }) };
+    }
+  });
+  const pending = generateImage({ provider: 'fal-ai/flux/schnell', prompt: 'x', resolution: '16:9' }, ctx);
+  const outcome = pending.then(() => null, error => error);
+  let settled = false;
+  outcome.finally(() => { settled = true; });
+  while (!settled) {
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(5000);
+  }
+  assert.match((await outcome).message, /content policy/);
+  assert.equal(provider.requestId, 'req_doomed');
+  assert.equal(provider.seed, null);
+});
+
+test('a request answered inline still reports its id', async () => {
+  const { ctx, provider } = withProviderReport({
+    credentials: { higgsfieldKey: 'k', higgsfieldSecret: 's' },
+    fetch: async () => ({ ok: true, json: async () => ({ status: 'completed', request_id: 'hf_7', images: [{ url: 'https://x/y.png' }] }) })
+  });
+  const result = await callHiggsfieldModel('soul/standard', { prompt: 'x' }, ctx);
+  assert.equal(result.status, 'completed');
+  assert.deepEqual([provider.requestId, provider.endpoint], ['hf_7', 'soul/standard']);
+});
+
+test('reporting needs no host: a plain ctx is left alone, and unknown facts are not reported', () => {
+  assert.doesNotThrow(() => reportProvider({ credentials: {} }, { requestId: 'r' }));
+  assert.doesNotThrow(() => reportProvider(null, { requestId: 'r' }));
+
+  const { ctx, provider } = withProviderReport({ credentials: { falKey: 'k' } });
+  assert.equal(ctx.credentials.falKey, 'k', 'the host’s own ctx comes through');
+  reportProvider(ctx, { requestId: 'first', seed: undefined, modelVersion: '', endpoint: null });
+  assert.deepEqual(provider, { requestId: 'first', seed: null, modelVersion: null, endpoint: null });
+  reportProvider(ctx, { requestId: 'second', seed: 0 });
+  assert.deepEqual([provider.requestId, provider.seed], ['second', 0], 'a later report replaces an earlier one; a seed of 0 is a seed');
 });
 
 test('an ordinary Gemini error is reported as it was', async () => {

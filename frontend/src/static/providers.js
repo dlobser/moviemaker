@@ -106,10 +106,18 @@ function buildCtx(credentials, destination = null) {
 
 // The destination rides on the request the same way it does on the server, so
 // a generated file lands in its shot's folder in both builds.
-export const generateImage = (req, credentials) => shared.generateImage(req, buildCtx(credentials, req.destination));
-export const generateVideo = (req, credentials) => shared.generateVideo(req, buildCtx(credentials, req.destination));
+//
+// A generation answers with the file's path and what the provider said about
+// the request (an id, a seed), the same `{ filePath, provider }` the server
+// replies with, so a take records the same facts in either build.
+const reporting = async (run, credentials, destination = null) => {
+  const { ctx, provider } = shared.withProviderReport(buildCtx(credentials, destination));
+  return { filePath: await run(ctx), provider };
+};
+export const generateImage = (req, credentials) => reporting(ctx => shared.generateImage(req, ctx), credentials, req.destination);
+export const generateVideo = (req, credentials) => reporting(ctx => shared.generateVideo(req, ctx), credentials, req.destination);
 export const generateText = (req, credentials) => shared.generateText(req, buildCtx(credentials));
-export const runLipSync = (req, credentials) => shared.runLipSync(req, buildCtx(credentials));
+export const runLipSync = (req, credentials) => reporting(ctx => shared.runLipSync(req, ctx), credentials);
 
 // --- model listing ----------------------------------------------------------
 // A nicety, not a dispatch concern: stays host-local because the browser needs

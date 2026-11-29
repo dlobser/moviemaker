@@ -1127,9 +1127,14 @@ function assetToDataUrl(inputPath) {
 app.post('/api/image/generate', async (req, res) => {
   const config = readJsonFile(CONFIG_FILE);
   try {
-    const { generateImage } = await getProviders();
-    const filePath = await generateImage(req.body, buildProviderCtx(config, req.body.destination));
-    res.json({ filePath });
+    // The adapter reports what the provider said about the request (an id, a
+    // seed) as it goes; it comes back beside the path so the take that is
+    // recorded can name the request that made it. A field the provider did
+    // not give stays null, which reads as unknown.
+    const { generateImage, withProviderReport } = await getProviders();
+    const { ctx, provider } = withProviderReport(buildProviderCtx(config, req.body.destination));
+    const filePath = await generateImage(req.body, ctx);
+    res.json({ filePath, provider });
   } catch (error) {
     console.error('Image Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1140,9 +1145,10 @@ app.post('/api/image/generate', async (req, res) => {
 app.post('/api/video/generate', async (req, res) => {
   const config = readJsonFile(CONFIG_FILE);
   try {
-    const { generateVideo } = await getProviders();
-    const filePath = await generateVideo(req.body, buildProviderCtx(config, req.body.destination));
-    res.json({ filePath });
+    const { generateVideo, withProviderReport } = await getProviders();
+    const { ctx, provider } = withProviderReport(buildProviderCtx(config, req.body.destination));
+    const filePath = await generateVideo(req.body, ctx);
+    res.json({ filePath, provider });
   } catch (error) {
     console.error('Video Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1214,9 +1220,10 @@ app.post('/api/lipsync', async (req, res) => {
   }
 
   try {
-    const { runLipSync } = await getProviders();
-    const filePath = await runLipSync({ videoPath, audioPath }, buildProviderCtx(config));
-    res.json({ filePath });
+    const { runLipSync, withProviderReport } = await getProviders();
+    const { ctx, provider } = withProviderReport(buildProviderCtx(config));
+    const filePath = await runLipSync({ videoPath, audioPath }, ctx);
+    res.json({ filePath, provider });
   } catch (error) {
     console.error('Lip Sync API Error:', error);
     res.status(500).json({ error: error.message });
