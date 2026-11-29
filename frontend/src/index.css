@@ -1186,6 +1186,11 @@ body.light-theme .batch-status-chip {
   color: var(--success);
 }
 
+.batch-job-badge.uncertain {
+  background: rgba(217, 164, 65, 0.15);
+  color: #d9a441;
+}
+
 .batch-job-badge.failed {
   background: rgba(244, 63, 94, 0.15);
   color: var(--accent);

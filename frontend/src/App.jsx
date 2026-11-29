@@ -95,6 +95,7 @@ import { migrateProjectV2 } from './schema/migrateV2.js';
 import { SCHEMA_VERSION, describeProblems, validateProject } from './schema/validate.js';
 import { normalizePath } from './schema/paths.js';
 import * as commands from './project/commands.js';
+import * as jobRecovery from './project/jobRecovery.js';
 import { mergeProject } from './project/merge.js';
 import { findShot as findDocShot, lookFor, mediaByPath, mediaPath } from './project/selectors.js';
 import {
@@ -959,7 +960,7 @@ export default function App() {
    * paste one film into another. Undo and redo replay through here too, and
    * pass false so they keep the stack they are walking.
    */
-  const applyLoadedState = (incoming, { resetHistory = true } = {}) => {
+  const applyLoadedState = (incoming, { resetHistory = true, recoverJobs = false } = {}) => {
     const { state, report } = migrateProjectV2(incoming || {});
     const record = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
 
@@ -980,8 +981,11 @@ export default function App() {
     if (next.scenes.length === 0) next = { ...next, scenes: [starterScene()] };
     next = commands.pruneBindings(next);
     // The job log survives reload; anything mid-flight when the page died is
-    // marked so rather than spinning forever.
-    next = commands.failOpenJobs(next);
+    // marked so rather than spinning forever. The exception is a project file
+    // just read with a server behind the page: the server may still be running
+    // a generation, or have finished it, so those stay open for the ledger
+    // read that follows the load (see reconcileLedger).
+    next = jobRecovery.holdForLedger(next, { server: recoverJobs && !isStatic() });
 
     if (report) {
       console.info('[schema] migrated a v1 project in memory:', report);
@@ -1055,10 +1059,11 @@ export default function App() {
    * new format.
    */
   const adoptLoadedFile = (state) => {
-    const report = applyLoadedState(state || {});
+    const report = applyLoadedState(state || {}, { recoverJobs: true });
     const next = report ? { report, accepted: !holdsRealWork(state), written: false } : null;
     schemaUpgradeRef.current = next;
     setSchemaUpgrade(next);
+    beginLedgerRecovery();
     return report;
   };
 
@@ -1067,7 +1072,162 @@ export default function App() {
     applyLoadedState(emptyDocument());
     schemaUpgradeRef.current = null;
     setSchemaUpgrade(null);
+    beginLedgerRecovery();
   };
+
+  // --- generations the server finished, or is still running, without this page ---
+  //
+  // The server keeps a ledger of the generations it runs (jobLedger.js). A
+  // request sends its job id and what the result is for; a page that loads a
+  // project reads the ledger and records what finished while no page was
+  // there. The decisions are in project/jobRecovery.js; this is the fetching,
+  // the polling and the telling.
+  const liveJobsRef = useRef(new Set());      // requests this page is waiting on right now
+  const ownedJobsRef = useRef(new Set());     // open jobs this page answers for since the load
+  const ledgerForgetRef = useRef(new Set());  // settled here; the ledger may drop them once saved
+  const ledgerTimerRef = useRef(null);
+
+  /**
+   * What a generation request carries for the ledger: the job's id, and enough
+   * about what the result is for to record it without this page. The hosted
+   * build has no server, and so no ledger.
+   */
+  const ledgerFields = (jobId, { take = null, asset = null } = {}) => {
+    if (isStatic() || !jobId) return {};
+    const job = docRef.current.jobs?.[jobId] || {};
+    return {
+      jobId,
+      jobContext: jobRecovery.ledgerContext({ label: job.label, target: job.target, request: job.request, take, asset })
+    };
+  };
+  const beginLiveJob = (jobId) => { liveJobsRef.current.add(jobId); };
+  /** The request came back, one way or the other, and the document has the outcome. */
+  const endLiveJob = (jobId) => {
+    liveJobsRef.current.delete(jobId);
+    if (!isStatic()) ledgerForgetRef.current.add(jobId);
+  };
+
+  /**
+   * After a save: the ledger may drop the lines whose outcome that save wrote
+   * down. `saved` is the document that was written; a job still open in it is
+   * not settled on disk yet and stays on the books.
+   */
+  const flushLedgerForget = (saved) => {
+    if (isStatic() || ledgerForgetRef.current.size === 0) return;
+    const ids = [...ledgerForgetRef.current].filter(id => {
+      const job = saved?.jobs?.[id];
+      return !job || !['queued', 'running', 'waiting-provider'].includes(job.status);
+    });
+    if (ids.length === 0) return;
+    ids.forEach(id => ledgerForgetRef.current.delete(id));
+    apiFetch('/api/jobs/ledger/forget', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    }).catch(() => { /* the ledger prunes itself; a line kept too long is recognised as known */ });
+  };
+
+  const reconcileLedger = async ({ firstPass = false, attempt = 0 } = {}) => {
+    if (isStatic()) return;
+    clearTimeout(ledgerTimerRef.current);
+    const target = baselineRef.current.target;
+    let entries;
+    try {
+      const res = await apiFetch('/api/jobs/ledger');
+      if (res.status === 404) {
+        // A server from before the ledger: what was open is lost, as it always was.
+        commit(d => jobRecovery.failLost(d, [...ownedJobsRef.current]));
+        ownedJobsRef.current = new Set();
+        return;
+      }
+      if (!res.ok) throw new Error(`the ledger could not be read (${res.status})`);
+      entries = (await res.json()).entries || [];
+    } catch (error) {
+      if (baselineRef.current.target !== target) return;
+      if (attempt < 5) {
+        ledgerTimerRef.current = setTimeout(() => reconcileLedger({ firstPass, attempt: attempt + 1 }), 5000);
+      } else {
+        console.warn('[jobs] giving up on the job ledger:', error.message);
+        commit(d => jobRecovery.failLost(d, [...ownedJobsRef.current]));
+        ownedJobsRef.current = new Set();
+      }
+      return;
+    }
+    // Another project was opened while the ledger was being read.
+    if (baselineRef.current.target !== target) return;
+
+    const plan = jobRecovery.planRecovery(docRef.current, entries, {
+      owned: ownedJobsRef.current,
+      live: liveJobsRef.current,
+      firstPass
+    });
+
+    const count = { recorded: 0, filed: 0, failed: 0, uncertain: 0 };
+    const shown = [];
+    if (plan.adopt.length + plan.settle.length + plan.lost.length > 0) {
+      commit(d => {
+        let next = d;
+        for (const entry of plan.adopt) next = jobRecovery.adoptRunning(next, entry);
+        for (const entry of plan.settle) {
+          const result = jobRecovery.settleEntry(next, entry);
+          next = result.state;
+          if (result.outcome in count) count[result.outcome] += 1;
+          if (result.takeId) shown.push(result);
+        }
+        return jobRecovery.failLost(next, plan.lost);
+      });
+    }
+
+    // Still this page's to watch: the lines that are running. Everything else
+    // it owned has just been settled, or was never the server's.
+    const running = new Set(entries.filter(entry => entry.status === 'running').map(entry => entry.jobId));
+    ownedJobsRef.current = new Set([
+      ...[...ownedJobsRef.current].filter(id => running.has(id)),
+      ...plan.adopt.map(entry => entry.jobId)
+    ]);
+    [...plan.forget, ...plan.settle.map(entry => entry.jobId)].forEach(id => ledgerForgetRef.current.add(id));
+    // Known results found at load are already in the file that was just read.
+    if (firstPass && plan.settle.length === 0 && plan.adopt.length === 0 && plan.lost.length === 0) {
+      flushLedgerForget(docRef.current);
+    }
+
+    // Show each recovered take's gallery, as the generation itself would have.
+    for (const result of shown) {
+      const groups = freshShot(result.shotId)?.[result.kind === 'image' ? 'imagePrompts' : 'videoPrompts'] || [];
+      const group = groups.find(entry => (entry.outputs || []).some(output => output.takeId === result.takeId));
+      if (!group) continue;
+      const setActive = result.kind === 'image' ? setActiveShotImagePromptGroup : setActiveShotVideoPromptGroup;
+      setActive(prev => ({ ...prev, [result.shotId]: group.id }));
+    }
+
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const finished = count.recorded + count.filed;
+    if (finished > 0) {
+      showToast(`${plural(finished, 'generation')} finished while the page was away and ${finished === 1 ? 'has' : 'have'} been added.`, 'success');
+    }
+    if (count.failed > 0) {
+      showToast(`${plural(count.failed, 'generation')} failed while the page was away. The Batch Manager has the reason.`, 'error');
+    }
+    if (count.uncertain > 0) {
+      showToast(`${plural(count.uncertain, 'generation')} ${count.uncertain === 1 ? 'was' : 'were'} in flight when the server stopped. The provider may have finished ${count.uncertain === 1 ? 'it' : 'them'}; see the Batch Manager.`, 'warning');
+    }
+    if (firstPass && ownedJobsRef.current.size > 0) {
+      showToast(`${plural(ownedJobsRef.current.size, 'generation')} still running on the server. ${ownedJobsRef.current.size === 1 ? 'It' : 'They'} will be added when finished.`, 'info');
+    }
+
+    if (plan.poll) ledgerTimerRef.current = setTimeout(() => reconcileLedger(), 5000);
+  };
+
+  /** A project has just been loaded: this page now answers for the generations it left open. */
+  const beginLedgerRecovery = () => {
+    clearTimeout(ledgerTimerRef.current);
+    ledgerForgetRef.current = new Set();
+    ownedJobsRef.current = new Set(isStatic() ? [] : jobRecovery.openLedgerJobs(docRef.current));
+    if (isStatic()) return;
+    // After the caller has finished adopting the file's save baseline.
+    ledgerTimerRef.current = setTimeout(() => reconcileLedger({ firstPass: true }), 0);
+  };
+  useEffect(() => () => clearTimeout(ledgerTimerRef.current), []);
 
   /** Whether the project file on disk is still in the old format, with its conversion not yet agreed to. */
   const upgradePending = () => {
@@ -1201,6 +1361,7 @@ export default function App() {
         baselineRef.current = adoptBaseline(baselineRef.current, res, data);
         lastRevisionSeenRef.current = baselineRef.current.revision;
         if (saveBlockRef.current) setSaveBlock(null);
+        flushLedgerForget(payload);
         if (converting) {
           const done = { ...pending, accepted: true, written: true, backup: data.backup || null };
           schemaUpgradeRef.current = done;
@@ -2172,6 +2333,18 @@ export default function App() {
 
   const runAsyncImageJob = async (jobId, shotId, promptText, inputImagePaths = [], recipe = {}, meta = null) => {
     const { model, resolution: resOption } = recipe;
+    // One take: the recipe it is made with, exactly what is sent, and the
+    // asset looks it uses. It goes with the request too, so the server's
+    // ledger can hand it back if this page is gone when the file arrives.
+    const take = {
+      shotId,
+      kind: 'image',
+      prompt: promptText,          // composed, for display
+      recipe: { ...recipe, extra: { safetyChecker: atlasSafetyChecker } },
+      inputImagePaths,             // what actually goes to the model
+      assetRevisions: meta
+    };
+    beginLiveJob(jobId);
     try {
       const res = await apiFetch(`/api/image/generate`, {
         method: 'POST',
@@ -2185,28 +2358,22 @@ export default function App() {
           resolution: resOption,
           inputImagePaths,
           safetyChecker: atlasSafetyChecker,
-          destination: shotDestination(shotId, 'image')
+          destination: shotDestination(shotId, 'image'),
+          ...ledgerFields(jobId, { take })
         })
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image API request failed');
 
-      // One take: the file, the recipe it was made with, exactly what was
-      // sent, and the asset looks it used. A take joins the group whose
-      // recipe it repeats — matched on the settings themselves, across every
-      // group, not just the one this generation was launched from — and is
-      // selected: you asked for it, so show it. The file is in the gallery by
-      // virtue of being media.
+      // A take joins the group whose recipe it repeats — matched on the
+      // settings themselves, across every group, not just the one this
+      // generation was launched from — and is selected: you asked for it, so
+      // show it. The file is in the gallery by virtue of being media.
       const groupId = recordGeneration({
-        shotId,
-        kind: 'image',
+        ...take,
         path: data.filePath,
         name: `Iteration ${Date.now().toString().slice(-4)}`,
-        prompt: promptText,          // composed, for display
-        recipe: { ...recipe, extra: { safetyChecker: atlasSafetyChecker } },
-        inputImagePaths,             // what actually went to the model
-        assetRevisions: meta,
         provider: data.provider || null,
         jobId
       });
@@ -2223,6 +2390,8 @@ export default function App() {
       patchJob(jobId, { status: 'failed', error: err.message });
       showToast(`Generation failed: ${err.message}`, 'error');
       return { ok: false, error: err.message };
+    } finally {
+      endLiveJob(jobId);
     }
   };
 
@@ -2233,6 +2402,19 @@ export default function App() {
   const runAsyncVideoJob = async (jobId, shotId, promptText, imageInputs = [], recipe = {}, meta = null, audioInputs = [], videoInputs = []) => {
     const { model, resolution: resOption, duration } = recipe;
     const imageUrlsToSend = Array.isArray(imageInputs) ? imageInputs.filter(Boolean) : [imageInputs].filter(Boolean);
+    // Same rule as images. A video take also records the audio and video
+    // references that go with it, which the v1 group never did.
+    const take = {
+      shotId,
+      kind: 'video',
+      prompt: promptText,          // composed, for display
+      recipe,
+      inputImagePaths: imageUrlsToSend,
+      audioInputs,
+      videoInputs,
+      assetRevisions: meta
+    };
+    beginLiveJob(jobId);
     try {
       const res = await apiFetch(`/api/video/generate`, {
         method: 'POST',
@@ -2247,27 +2429,19 @@ export default function App() {
           videoUrls: videoInputs,
           resolution: resOption,
           duration: duration,
-          destination: shotDestination(shotId, 'video')
+          destination: shotDestination(shotId, 'video'),
+          ...ledgerFields(jobId, { take })
         })
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Video API request failed');
 
-      // Same rule as images: identical settings share one gallery. A video
-      // take also records the audio and video references that went with it,
-      // which the v1 group never did.
+      // Identical settings share one gallery.
       const groupId = recordGeneration({
-        shotId,
-        kind: 'video',
+        ...take,
         path: data.filePath,
         name: `Iteration ${Date.now().toString().slice(-4)}`,
-        prompt: promptText,          // composed, for display
-        recipe,
-        inputImagePaths: imageUrlsToSend,
-        audioInputs,
-        videoInputs,
-        assetRevisions: meta,
         provider: data.provider || null,
         jobId
       });
@@ -2283,6 +2457,8 @@ export default function App() {
       patchJob(jobId, { status: 'failed', error: err.message });
       showToast(`Video generation failed: ${err.message}`, 'error');
       return { ok: false, error: err.message };
+    } finally {
+      endLiveJob(jobId);
     }
   };
 
@@ -3131,7 +3307,26 @@ export default function App() {
       }
     });
 
+    // How the finished image is filed. The board indexes everything the
+    // resolver can auto-attach, so a generated asset image registers itself —
+    // kinded, tagged, and at the back of the board. Being in the look's pool
+    // is what links it to the asset. Shot outputs deliberately do not
+    // register (they would flood the board with takes); the gallery's "Add to
+    // ref board" action covers those. The prompt it was made with is kept on
+    // the file, since asset artwork has no take to carry a recipe.
+    const filing = {
+      assetId: asset.id,
+      lookId: asset.lookId ?? null,
+      name: `${asset.name || asset.tag} ${(asset.images || []).length + 1}`,
+      notes: composed.prompt,
+      reference: {
+        kind: KIND_BY_ASSET_TYPE[asset.type] || 'other',
+        tags: asset.tag ? [asset.tag] : []
+      }
+    };
+
     setLoadingStates(prev => ({ ...prev, [`asset_gen_${asset.id}`]: true }));
+    beginLiveJob(jobId);
     try {
       const res = await apiFetch(`/api/image/generate`, {
         method: 'POST',
@@ -3145,30 +3340,20 @@ export default function App() {
           resolution,
           inputImagePaths: composed.inputImagePaths,
           safetyChecker: atlasSafetyChecker,
-          destination: assetDestination(asset)
+          destination: assetDestination(asset),
+          ...ledgerFields(jobId, { asset: filing })
         })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image API request failed');
 
-      // The board indexes everything the resolver can auto-attach, so a
-      // generated asset image registers itself — kinded, tagged, and at the
-      // back of the board. Being in the look's pool is what links it to the
-      // asset. Shot outputs deliberately do not register (they would flood
-      // the board with takes); the gallery's "Add to ref board" action covers
-      // those. The prompt it was made with is kept on the file, since asset
-      // artwork has no take to carry a recipe.
       addToLibrary({
         path: data.filePath,
         kind: 'image',
-        name: `${asset.name || asset.tag} ${(asset.images || []).length + 1}`,
-        notes: composed.prompt,
+        name: filing.name,
+        notes: filing.notes,
         origin: { type: 'generated', note: 'asset artwork' },
-        reference: {
-          kind: KIND_BY_ASSET_TYPE[asset.type] || 'other',
-          tags: asset.tag ? [asset.tag] : [],
-          position: 'end'
-        }
+        reference: { ...filing.reference, position: 'end' }
       });
       attachImageToAsset(asset.id, data.filePath, asset.lookId || null);
 
@@ -3179,6 +3364,7 @@ export default function App() {
       patchJob(jobId, { status: 'failed', error: err.message });
       return { ok: false, error: err.message };
     } finally {
+      endLiveJob(jobId);
       setLoadingStates(prev => ({ ...prev, [`asset_gen_${asset.id}`]: false }));
     }
   };
@@ -5183,37 +5369,38 @@ export default function App() {
     });
     showToast('Lip-sync started — track it in the Batch Manager.', 'info');
 
+    // A lip-sync is a take of its own: made from the video take that was
+    // selected and the shot's audio, both recorded as its inputs, and
+    // selected in its place.
+    const take = {
+      shotId,
+      kind: 'video',
+      purpose: 'lipsync',
+      name: `Lipsynced_${Date.now().toString().slice(-4)}`,
+      prompt: `Lipsync synced with: ${pathBaseName(shot.lipSyncAudio)}`,
+      inputs: [
+        { role: 'video', path: shot.selectedVideo, via: 'selection' },
+        { role: 'audio', path: shot.lipSyncAudio, via: 'explicit' }
+      ],
+      parentTakeId: findDocShot(docRef.current, shotId)?.selection?.video || null
+    };
+
+    beginLiveJob(jobId);
     try {
       const res = await apiFetch(`/api/lipsync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           videoPath: shot.selectedVideo,
-          audioPath: shot.lipSyncAudio
+          audioPath: shot.lipSyncAudio,
+          ...ledgerFields(jobId, { take })
         })
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Sync failed');
 
-      // A lip-sync is a take of its own: made from the video take that was
-      // selected and the shot's audio, both recorded as its inputs, and
-      // selected in its place.
-      recordGeneration({
-        shotId,
-        kind: 'video',
-        purpose: 'lipsync',
-        path: data.filePath,
-        name: `Lipsynced_${Date.now().toString().slice(-4)}`,
-        prompt: `Lipsync synced with: ${pathBaseName(shot.lipSyncAudio)}`,
-        inputs: [
-          { role: 'video', path: shot.selectedVideo, via: 'selection' },
-          { role: 'audio', path: shot.lipSyncAudio, via: 'explicit' }
-        ],
-        parentTakeId: findDocShot(docRef.current, shotId)?.selection?.video || null,
-        provider: data.provider || null,
-        jobId
-      });
+      recordGeneration({ ...take, path: data.filePath, provider: data.provider || null, jobId });
 
       finishJob(jobId, { status: 'completed', outputPath: data.filePath });
       showToast('Lip-sync complete! Output added and selected.', 'success');
@@ -5222,6 +5409,7 @@ export default function App() {
       finishJob(jobId, { status: 'failed', error: err.message });
       showToast(`Lip sync failed: ${err.message}`, 'error');
     } finally {
+      endLiveJob(jobId);
       setLoadingStates(prev => ({ ...prev, [key]: false }));
     }
   };
@@ -9957,6 +10145,7 @@ export default function App() {
                       {job.status === 'running' && <RefreshCw className="spinner" size={16} style={{ color: 'var(--primary)' }} />}
                       {job.status === 'completed' && <Check size={20} style={{ color: 'var(--success)' }} />}
                       {job.status === 'failed' && <X size={20} style={{ color: 'var(--accent)' }} />}
+                      {job.status === 'uncertain' && <AlertTriangle size={18} style={{ color: 'var(--warning, #d9a441)' }} />}
                     </div>
                   </div>
                 ))}

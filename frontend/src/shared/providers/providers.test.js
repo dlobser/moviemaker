@@ -1224,6 +1224,15 @@ test('reporting needs no host: a plain ctx is left alone, and unknown facts are 
   assert.deepEqual([provider.requestId, provider.seed], ['second', 0], 'a later report replaces an earlier one; a seed of 0 is a seed');
 });
 
+test('a host with a report of its own hears each fact as it is reported', () => {
+  const heard = [];
+  const { ctx, provider } = withProviderReport({ credentials: {}, report: facts => heard.push(facts) });
+  reportProvider(ctx, { requestId: 'req_1', endpoint: 'fal-ai/flux/schnell' });
+  reportProvider(ctx, { seed: 5, modelVersion: '' });
+  assert.deepEqual(heard, [{ requestId: 'req_1', endpoint: 'fal-ai/flux/schnell' }, { seed: 5 }]);
+  assert.deepEqual(provider, { requestId: 'req_1', seed: 5, modelVersion: null, endpoint: 'fal-ai/flux/schnell' });
+});
+
 test('an ordinary Gemini error is reported as it was', async () => {
   const ctx = {
     credentials: { geminiKey: 'k' },

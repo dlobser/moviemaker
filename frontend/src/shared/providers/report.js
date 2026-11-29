@@ -33,11 +33,22 @@ export function reportProvider(ctx, facts = {}) {
  * filled in as the request runs; read it after the generation settles. A
  * later report of a field replaces an earlier one, so a retry that went to a
  * second endpoint is recorded as the request that actually produced the file.
+ *
+ * A host that wants each fact the moment it is known (the server writes a
+ * request id to its job ledger at once, so it survives the server) passes a
+ * `report` of its own on the ctx; it is called with every report as well.
  */
 export function withProviderReport(ctx) {
   const provider = Object.fromEntries(FIELDS.map(field => [field, null]));
+  const upstream = typeof ctx?.report === 'function' ? ctx.report : null;
   return {
     provider,
-    ctx: { ...ctx, report: (facts) => { Object.assign(provider, facts); } }
+    ctx: {
+      ...ctx,
+      report: (facts) => {
+        Object.assign(provider, facts);
+        if (upstream) upstream(facts);
+      }
+    }
   };
 }

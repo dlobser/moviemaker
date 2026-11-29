@@ -13,6 +13,7 @@ const {
 } = require('./projectGuard.js');
 const { ProxyCache, readSettings: readCacheSettings, defaultWorkFolder } = require('./proxyCache.js');
 const assetOrganizer = require('./assetOrganizer.js');
+const { ledgerFor, accounted } = require('./jobLedger.js');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -1121,20 +1122,91 @@ function assetToDataUrl(inputPath) {
   return `data:${mimeType};base64,${fs.readFileSync(assetPath).toString('base64')}`;
 }
 
+// --- THE IN-FLIGHT JOB LEDGER ---
+//
+// A generation outlives the page that asked for it: reload the page and the
+// request carries on here and at the provider, finishes, and saves its file
+// with nobody left to be told. So each one that arrives with a job id is
+// written down beside the project (jobLedger.js): when it starts, when the
+// provider names the request, and how it ends. A page that comes back reads
+// the ledger and records what finished without it.
+
+/**
+ * Run one generation with the project's ledger keeping account of it.
+ *
+ * `run(ctx)` does the work and resolves to the path of the file. The answer is
+ * the `{ filePath, provider }` every generation route replies with: the
+ * adapter reports what the provider said about the request (an id, a seed) as
+ * it goes, and it comes back beside the path so the take that is recorded can
+ * name the request that made it. A field the provider did not give stays null,
+ * which reads as unknown.
+ *
+ * A request without a `jobId` is run exactly as before, unaccounted.
+ */
+async function runAccounted(req, res, { kind, model = null, destination = null }, run) {
+  const config = readJsonFile(CONFIG_FILE);
+  const { withProviderReport } = await getProviders();
+  // Held for the life of the request: a project opened meanwhile has a ledger
+  // of its own, and this request belongs on the one it began under.
+  const root = getWorkingRoot();
+  return accounted(
+    ledgerFor(root),
+    res,
+    { jobId: req.body?.jobId, kind, model, context: req.body?.jobContext },
+    async (report) => {
+      const base = buildProviderCtx(config, destination);
+      const { ctx, provider } = withProviderReport(report ? { ...base, report } : base);
+      return { filePath: await run(ctx), provider };
+    },
+    {
+      // A finished file is saved under whichever project is open when it
+      // arrives. If that is no longer the one this request began under, its
+      // ledger must not offer a path that project does not have.
+      misfiled: (filePath) => (getWorkingRoot() === root
+        ? null
+        : `Another project was opened while this was running, and the file was saved there: ${path.join(getWorkingRoot(), String(filePath))}`)
+    }
+  );
+}
+
+/** The request as the adapters know it: without the ledger's own fields. */
+function generationRequest(body) {
+  const { jobId: _jobId, jobContext: _jobContext, ...request } = body || {};
+  return request;
+}
+
+// What the server is running, or ran with nobody left to tell.
+app.get('/api/jobs/ledger', (req, res) => {
+  try {
+    res.json({ entries: ledgerFor(getWorkingRoot()).list() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// The page has recorded these and saved the project with them in it.
+app.post('/api/jobs/ledger/forget', (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter(id => typeof id === 'string') : [];
+    ledgerFor(getWorkingRoot()).forget(ids);
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // --- IMAGE GENERATION PROXY ---
 // Dispatch and per-provider request shaping live in the shared module; this
 // route is transport only. The HTTP shape is unchanged.
 app.post('/api/image/generate', async (req, res) => {
-  const config = readJsonFile(CONFIG_FILE);
   try {
-    // The adapter reports what the provider said about the request (an id, a
-    // seed) as it goes; it comes back beside the path so the take that is
-    // recorded can name the request that made it. A field the provider did
-    // not give stays null, which reads as unknown.
-    const { generateImage, withProviderReport } = await getProviders();
-    const { ctx, provider } = withProviderReport(buildProviderCtx(config, req.body.destination));
-    const filePath = await generateImage(req.body, ctx);
-    res.json({ filePath, provider });
+    const { generateImage } = await getProviders();
+    const request = generationRequest(req.body);
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'image', model: request.provider, destination: request.destination },
+      ctx => generateImage(request, ctx)
+    ));
   } catch (error) {
     console.error('Image Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1143,12 +1215,14 @@ app.post('/api/image/generate', async (req, res) => {
 
 // --- VIDEO GENERATION PROXY ---
 app.post('/api/video/generate', async (req, res) => {
-  const config = readJsonFile(CONFIG_FILE);
   try {
-    const { generateVideo, withProviderReport } = await getProviders();
-    const { ctx, provider } = withProviderReport(buildProviderCtx(config, req.body.destination));
-    const filePath = await generateVideo(req.body, ctx);
-    res.json({ filePath, provider });
+    const { generateVideo } = await getProviders();
+    const request = generationRequest(req.body);
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'video', model: request.videoModel || request.provider, destination: request.destination },
+      ctx => generateVideo(request, ctx)
+    ));
   } catch (error) {
     console.error('Video Generation Error:', error);
     res.status(500).json({ error: error.message });
@@ -1220,10 +1294,12 @@ app.post('/api/lipsync', async (req, res) => {
   }
 
   try {
-    const { runLipSync, withProviderReport } = await getProviders();
-    const { ctx, provider } = withProviderReport(buildProviderCtx(config));
-    const filePath = await runLipSync({ videoPath, audioPath }, ctx);
-    res.json({ filePath, provider });
+    const { runLipSync } = await getProviders();
+    res.json(await runAccounted(
+      req, res,
+      { kind: 'lipsync', model: 'fal-ai/sync-lipsync' },
+      ctx => runLipSync({ videoPath, audioPath }, ctx)
+    ));
   } catch (error) {
     console.error('Lip Sync API Error:', error);
     res.status(500).json({ error: error.message });

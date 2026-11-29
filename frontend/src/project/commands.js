@@ -1445,13 +1445,22 @@ export function pruneJobs(state, cap = JOB_LIMIT) {
   return drop.size === 0 ? state : { ...state, jobs: Object.fromEntries(entries.filter(([id]) => !drop.has(id))) };
 }
 
-/** Jobs that were open when the page went away did not finish in it. */
-export function failOpenJobs(state, message = 'interrupted by reload', ctx) {
+/**
+ * Jobs that were open when the page went away did not finish in it.
+ *
+ * The second argument is the message, or `{ message, keep }`: `keep(job)`
+ * names the open jobs something outside the page can still answer for (a
+ * generation the server is running, an encoder that can be polled), which are
+ * left open for whoever picks them up.
+ */
+export function failOpenJobs(state, options = {}, ctx) {
   const c = context(ctx);
+  const message = (typeof options === 'string' ? options : options?.message) || 'interrupted by reload';
+  const keep = typeof options?.keep === 'function' ? options.keep : null;
   let changed = false;
   const jobs = {};
   for (const [id, job] of Object.entries(state.jobs || {})) {
-    if (JOB_OPEN.includes(job?.status)) {
+    if (JOB_OPEN.includes(job?.status) && !(keep && keep(job))) {
       jobs[id] = { ...job, status: 'failed', error: jobError(message), finishedAt: job.finishedAt || c.at() };
       changed = true;
     } else {
