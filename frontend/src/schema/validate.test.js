@@ -126,9 +126,30 @@ test('8. the edit is version 2 and every clip source resolves', () => {
   assert.ok(found.includes('bad-clip-source'));
   assert.equal(found.filter(c => c === 'missing-media').length, 2);
 
-  const follows = doc();
-  follows.edit.video[0].source = { kind: 'shot', shotId: 'sh_gone' };
-  assert.ok(codes(follows).includes('missing-shot'));
+  // A follow clip whose shot was deleted is a state the editor holds on
+  // purpose (it draws as missing and reconcile offers to prune it).
+  const orphan = doc();
+  orphan.edit.video[0].source = { kind: 'shot', shotId: 'sh_gone' };
+  assert.deepEqual(codes(orphan), []);
+
+  const nameless = doc();
+  nameless.edit.video[0].source = { kind: 'shot' };
+  assert.ok(codes(nameless).includes('bad-clip-source'));
+});
+
+test('a v1 key left on the project, a shot or an asset is reported', () => {
+  const state = doc();
+  state.imageGallery = [];
+  state.scenes[0].shots[0].selectedImage = 'assets/x.png';
+  state.scenes[0].shots[0].imagePrompts = [];
+  state.assetLibrary[0].primaryImage = 'assets/x.png';
+  assert.equal(codes(state).filter(c => c === 'legacy-field').length, 4);
+});
+
+test('a shot may only exclude media that exists', () => {
+  const state = doc();
+  state.scenes[0].shots[0].refExclusions = ['med_nope'];
+  assert.deepEqual(codes(state), ['missing-media']);
 });
 
 test('9. no two records in one collection share an id', () => {

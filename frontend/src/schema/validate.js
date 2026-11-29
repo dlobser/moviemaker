@@ -21,6 +21,15 @@ const BINDING_ROLES = ['style', 'subject', 'composition'];
 const JOB_KINDS = ['image', 'video', 'lipsync', 'llm', 'render', 'concat', 'export'];
 const JOB_STATUSES = ['queued', 'running', 'waiting-provider', 'completed', 'failed', 'cancelled', 'uncertain'];
 
+// What v2 removed (§4). A document carrying any of these was written by code
+// that still thinks in v1, or had a v1-shaped view spread back into it.
+const LEGACY_PROJECT_KEYS = [
+  'shots', 'imageGallery', 'videoGallery', 'referenceImages', 'refAssignments',
+  'referenceSchemaVersion', 'batchJobs', 'pipelineRun'
+];
+const LEGACY_SHOT_KEYS = ['selectedImage', 'selectedVideo', 'imagePrompts', 'videoPrompts', 'referenceImages'];
+const LEGACY_ASSET_KEYS = ['imagePrompt', 'shotDescription', 'images', 'primaryImage', 'inputImages', 'useExistingAsReference'];
+
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -35,6 +44,10 @@ export function validateProject(state) {
   }
   if (Number(state.schemaVersion) !== SCHEMA_VERSION) {
     problem('schema-version', `schemaVersion is ${state.schemaVersion}, expected ${SCHEMA_VERSION}`, 'schemaVersion');
+  }
+
+  for (const key of LEGACY_PROJECT_KEYS) {
+    if (own(state, key)) problem('legacy-field', `the project still carries the v1 key ${key}`, key);
   }
 
   const media = isObject(state.media) ? state.media : {};
@@ -213,8 +226,11 @@ export function validateProject(state) {
           const where = `${at}.assetRevisions.${assetId}`;
           if (!isObject(stamp)) { problem('bad-take', `${where} is not a stamp`, where); continue; }
           mediaRef(stamp.primaryMediaId, `${where}.primaryMediaId`);
-          if (stamp.lookId !== null && stamp.lookId !== undefined && !looks.has(stamp.lookId)) {
-            problem('missing-look', `${where} names look ${stamp.lookId}, which does not exist`, `${where}.lookId`);
+          // The look a stamp names is history: the look, or its whole asset,
+          // may have been deleted since, and the take still says what it was
+          // made with. So a look id here is not required to resolve.
+          if (stamp.lookId !== null && stamp.lookId !== undefined && typeof stamp.lookId !== 'string') {
+            problem('bad-take', `${where}.lookId is not an id`, `${where}.lookId`);
           }
         }
       }
@@ -233,6 +249,9 @@ export function validateProject(state) {
   for (const { shot, scene } of shots) {
     if (!isObject(shot)) continue;
     const at = `shots.${shot.id}`;
+    for (const key of LEGACY_SHOT_KEYS) {
+      if (own(shot, key)) problem('legacy-field', `${at} still carries the v1 key ${key}`, `${at}.${key}`);
+    }
     const selection = isObject(shot.selection) ? shot.selection : null;
     if (!selection) {
       problem('bad-shot', `${at} has no selection`, `${at}.selection`);
@@ -250,6 +269,9 @@ export function validateProject(state) {
       takeRef(entry?.takeId, `${at}.selectionLog[${index}]`, { required: true });
     });
     mediaRef(shot.lipSyncAudio, `${at}.lipSyncAudio`);
+    (Array.isArray(shot.refExclusions) ? shot.refExclusions : []).forEach((mediaId, index) => {
+      mediaRef(mediaId, `${at}.refExclusions[${index}]`, { required: true });
+    });
     for (const field of ['audioRefs', 'videoRefs']) {
       (Array.isArray(shot[field]) ? shot[field] : []).forEach((value, index) => {
         if (isExternalPath(value)) return;
@@ -276,6 +298,9 @@ export function validateProject(state) {
   for (const asset of assets) {
     if (!isObject(asset)) continue;
     const at = `assetLibrary.${asset.id}`;
+    for (const key of LEGACY_ASSET_KEYS) {
+      if (own(asset, key)) problem('legacy-field', `${at} still carries the v1 key ${key}`, `${at}.${key}`);
+    }
     const assetLooks = Array.isArray(asset.looks) ? asset.looks : [];
     if (!assetLooks.some(look => look?.id === asset.defaultLookId)) {
       problem('missing-look', `${at}.defaultLookId ${asset.defaultLookId} is not one of its looks`, `${at}.defaultLookId`);
@@ -342,7 +367,13 @@ export function validateProject(state) {
     if (source.kind === 'take') takeRef(source.takeId, `${at}.takeId`, { required: true });
     else if (source.kind === 'media') mediaRef(source.mediaId, `${at}.mediaId`, { required: true });
     else if (source.kind === 'shot') {
-      if (!shotIds.has(source.shotId)) problem('missing-shot', `${at} follows shot ${source.shotId}, which does not exist`, `${at}.shotId`);
+      // A follow clip whose shot has been deleted is a state the editor is
+      // built to hold: it draws as missing and the reconcile panel offers to
+      // prune it, on request and never on its own. So it is not a problem
+      // here, only a clip with no shot id at all is.
+      if (typeof source.shotId !== 'string' && source.shotId !== null) {
+        problem('bad-clip-source', `${at} follows a shot but names none`, `${at}.shotId`);
+      }
     } else problem('bad-clip-source', `${at} has kind ${source.kind}`, at);
   };
   const boundTo = (value, at) => {

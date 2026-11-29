@@ -162,6 +162,8 @@ export function studioProject() {
     selectedImage: PATHS.shot2Image1,
     selectedVideo: null,
     referenceImages: [],
+    // Opts out of the project-wide rain style, and of a reference since deleted.
+    refExclusions: ['ref_c', 'ref_ghost'],
     lipSyncAudio: null,
     audioRefs: [],
     videoRefs: [],

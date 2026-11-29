@@ -20,18 +20,13 @@ import { migrateReferenceState } from '../references.js';
 import { migrateEdit } from '../edit/model.js';
 import { migratePromptSettings } from '../prompts.js';
 import { assetInputImages } from '../promptTags.js';
-import { basename, extensionOf, mediaKindOf } from '../shared/assetPaths.js';
+import { basename } from '../shared/assetPaths.js';
 import { createIdMinter } from './ids.js';
 import { groupSignature } from './groupKey.js';
-import { isExternalPath, normalizePath, pathKey } from './paths.js';
+import { isExternalPath, mediaKindFromPath, normalizePath, pathKey } from './paths.js';
 import { SCHEMA_VERSION, validateProject } from './validate.js';
 
 export { SCHEMA_VERSION };
-
-// `mediaKindOf` answers 'image' for anything it does not know, so the image
-// extensions are listed here too to tell "the table says image" from "the
-// table has no idea" — the latter falls back to where the path was found.
-const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 
 const PROJECT_KEYS_REMOVED = [
   'shots', 'imageGallery', 'videoGallery', 'referenceImages', 'refAssignments',
@@ -54,15 +49,6 @@ const list = (value) => (Array.isArray(value) ? value : []);
 
 const unknownOrigin = () => ({ type: 'unknown', takeId: null, sourceMediaId: null, atSec: null, note: null });
 const nullProvider = () => ({ requestId: null, seed: null, modelVersion: null, endpoint: null });
-
-function kindFromExtension(path) {
-  const clean = String(path).split(/[?#]/)[0];
-  const extension = extensionOf(clean);
-  if (!extension) return null;
-  const kind = mediaKindOf(clean);
-  if (kind !== 'image') return kind;
-  return IMAGE_EXTENSIONS.has(extension) ? 'image' : null;
-}
 
 function streamKind(stream) {
   if (stream === 'audio') return 'audio';
@@ -107,7 +93,7 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
     },
     ids: { remapped: [] },
     selectionLog: { stampedAt: at, note: SELECTION_LOG_NOTE },
-    skipped: { referencesWithoutPath: [], outputsWithoutPath: [], duplicateReferences: [] },
+    skipped: { referencesWithoutPath: [], outputsWithoutPath: [], duplicateReferences: [], refExclusions: [] },
     problems: []
   };
 
@@ -185,7 +171,7 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
     if (!normalized) return null;
     const key = pathKey(normalized);
     let id = idByKey.get(key);
-    const fromExtension = kindFromExtension(normalized);
+    const fromExtension = mediaKindFromPath(normalized);
 
     if (!id) {
       id = ids.mint('med');
@@ -526,7 +512,14 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
       report.skipped.duplicateReferences.push(ref.id);
       return;
     }
-    media[mediaId].reference = { category: ref.kind, tags: [...ref.tags], notes: ref.notes };
+    // `addedAt` keeps the board's own order: a file can be older than the day
+    // it was pinned up, and v1 listed the board in the order things were added.
+    media[mediaId].reference = {
+      category: ref.kind,
+      tags: [...ref.tags],
+      notes: ref.notes,
+      addedAt: isIso(ref.createdAt) ? ref.createdAt : null
+    };
     // `source` is the one piece of history a v1 reference record kept: an
     // upload came from outside; 'generated' is asset artwork that registered
     // itself on the board (the same fact the `img_asset_` gallery id records).
@@ -701,6 +694,9 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
       resultTakeId,
       resultMediaId,
       cost: { estimated: null, reported: null, currency: null },
+      // What the job log calls this job. A shot can be renamed or deleted
+      // after the fact, and compile and render jobs never had one.
+      label: typeof job.shotName === 'string' ? job.shotName : null,
       legacy: { type: job.type ?? null, shotName: job.shotName ?? null, taggedAssets: list(job.taggedAssets) }
     };
   });
@@ -747,8 +743,21 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
         const rest = { ...shot };
         SHOT_KEYS_REMOVED.forEach(key => { delete rest[key]; });
         const { selection, selectionLog } = selections.get(shot.id);
+        // A shot opts out of board references by id. Those ids were reference
+        // ids; the board is media now, so they follow the reference to its
+        // media. One that names a reference that no longer exists is dropped.
+        const refExclusions = [];
+        list(shot.refExclusions).forEach(refId => {
+          const mediaId = mediaByRef.get(refId);
+          if (!mediaId) {
+            report.skipped.refExclusions.push({ shotId: shot.id, refId });
+          } else if (!refExclusions.includes(mediaId)) {
+            refExclusions.push(mediaId);
+          }
+        });
         return {
           ...rest,
+          refExclusions,
           selection,
           selectionLog,
           lipSyncAudio: uploadedRef(shot.lipSyncAudio, 'audio'),

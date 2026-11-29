@@ -310,10 +310,18 @@ test('a primary that is missing from the image list is added first; an asset wit
 
 // --- 8. board and bindings ------------------------------------------------------------------
 
+test('a shot’s reference exclusions follow each reference to its media', () => {
+  const { state, report } = migrate();
+  const rain = mediaByPath(state, PATHS.rainStyle);
+  assert.deepEqual(shotIn(state, 'sh_2').refExclusions, [rain.id], 'the live one is remapped, the dangling one dropped');
+  assert.deepEqual(shotIn(state, 'sh_1').refExclusions, [], 'every shot carries the list');
+  assert.deepEqual(report.skipped.refExclusions, [{ shotId: 'sh_2', refId: 'ref_ghost' }]);
+});
+
 test('a reference record puts its media on the board', () => {
   const { state } = migrate();
   const rain = mediaByPath(state, PATHS.rainStyle);
-  assert.deepEqual(rain.reference, { category: 'style', tags: ['rain'], notes: 'moody' });
+  assert.deepEqual(rain.reference, { category: 'style', tags: ['rain'], notes: 'moody', addedAt: '2026-10-18T09:30:00.000Z' });
   assert.equal(rain.name, 'Rain style');
   assert.equal(rain.origin.type, 'imported', 'an uploaded reference came from outside');
   assert.equal(mediaByPath(state, PATHS.ralph2).origin.type, 'generated');
@@ -467,6 +475,7 @@ test('a completed job links to the take and media its output became', () => {
   assert.deepEqual(job.request, { model: 'fal-ai/flux/dev', providerFamily: null, prompt: state.takes.out_img_1002.recipe.prompt, inputs: [], settings: {} });
   assert.equal(job.submittedAt, '2026-10-21T09:00:04.000Z');
   assert.deepEqual(job.legacy, { type: 'image', shotName: 'Shot 1', taggedAssets: ['Ralph', 'Alley'] });
+  assert.equal(job.label, 'Shot 1', 'the job log keeps its own name for the job');
 
   const assetJob = state.jobs.job_3;
   assert.deepEqual(assetJob.target, { assetId: 'asset_alley', lookId: assetIn(state, 'asset_alley').defaultLookId });
@@ -583,7 +592,10 @@ test('the report counts match the fixture', () => {
   assert.deepEqual(report.bindings.byScope, { project: 1, scene: 1, shot: 1, 'asset-look': 1 });
   assert.equal(report.bindings.danglingSkipped.count, 2);
   assert.equal(report.ids.remapped.length, 1);
-  assert.deepEqual(report.skipped, { referencesWithoutPath: [], outputsWithoutPath: [], duplicateReferences: [] });
+  assert.deepEqual(report.skipped, {
+    referencesWithoutPath: [], outputsWithoutPath: [], duplicateReferences: [],
+    refExclusions: [{ shotId: 'sh_2', refId: 'ref_ghost' }]
+  });
   assert.deepEqual(report.problems, []);
   for (const bucket of [report.media.external, report.media.unknownOrigin, report.takes.importedForSelections, report.takes.inputsIncomplete, report.groups.emptyDropped, report.bindings.danglingSkipped]) {
     assert.equal(bucket.count, bucket.ids.length);
