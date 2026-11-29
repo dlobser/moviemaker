@@ -11,6 +11,7 @@
 
 import React, { useState } from 'react';
 import { Archive, Check, ChevronDown, ChevronUp, Info, X } from 'lucide-react';
+import './saveGuard.css';
 
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 

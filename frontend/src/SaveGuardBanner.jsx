@@ -8,6 +8,7 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, Save } from 'lucide-react';
 import { describeBlock } from './saveGuard.js';
+import './saveGuard.css';
 
 export default function SaveGuardBanner({ block, onReload, onForce, busy }) {
   const copy = describeBlock(block);
