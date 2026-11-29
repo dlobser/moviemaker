@@ -412,3 +412,55 @@ The step is done when, on a migrated copy of a real project:
 4. **Jobs live in the project document,** capped at 500, so the static runtime has a job history. The server-side in-flight ledger is additive.
 5. **Prompt tags keep resolving by tag text.** Renaming a tag still breaks references, as it does today. Fixing that (spec §12) is a prompt-layer change that would add a `tagMap` to shots and is better done once looks are in the editor.
 6. **The flat prompt mirrors (`prePrompt`, …) are still written** because shot-list export reads them. They cost nothing and can go in v3.
+
+## 10. Implementation status
+
+Written after the work, so the document says what the code does. All six steps of §6 are built on the branch `schema-v2-steps-1-2`.
+
+| Step | Where it lives |
+| --- | --- |
+| 1 | `frontend/src/schema/` (`ids.js`, `groupKey.js`, `paths.js`, `validate.js`, `migrateV2.js`, fixtures and tests) |
+| 2 | `frontend/src/project/selectors.js` |
+| 3 | `frontend/src/project/commands.js`; `dirty.js`, `refResolver.js`, `edit/model.js`, `edit/timing.js`, `edit/reconcile.js` moved to v2 records |
+| 4 | `App.jsx` holds one v2 `doc`; writes go through commands, reads through `project/views.js`; `project/merge.js` for imports; `server.js`, `projectGuard.js` and the static runtime read and write v2 |
+| 5 | `shared/providers/report.js`; every generation route answers `{ filePath, provider }` |
+| 6 | `jobLedger.js` and `project/jobRecovery.js`; `looks/` and `project/assetImpact.js`; `workspaces/` |
+
+### Where the code differs from the text above
+
+**Loading and saving**
+
+- A v1 project is converted in memory when it is opened and the file is left alone until the conversion is agreed to in a banner (§5.3 has the first save convert it). An older build cannot read v2 and would write over it, so the first v2 write needs a yes, makes the backup, and the server refuses an older-format save over a v2 file (`older-format`). A project with nothing in it worth asking about is simply saved as v2.
+- An old server with an old client is not protected by any of this: it has neither the banner nor the guard.
+
+**Records**
+
+- `shot.refExclusions` is remapped from v1 reference ids to media ids; dangling ones are reported under `report.skipped.refExclusions`.
+- `media.reference` carries `addedAt` and `order`, because the v1 board order cannot be rebuilt from dates.
+- `Job` carries `label`, and `request.settings.jobType` keeps the interface's finer job type. Migrated jobs keep `shotName`, `taggedAssets` and `type` under `legacy`.
+- `Look` carries `history: [{ revision, at, fields }]` (20 entries), so a stale shot can name the field that changed (§8 item 4).
+- `watermarkImage` stays a path (the render pipeline resolves it by path) and also gets a media record.
+- `edit.durations` values are probe objects, not seconds; only the keys changed.
+- `recipe.providerFamily` is null on migrated takes: v1 never stored it.
+
+**Rules**
+
+- The revision rule of §4.4 also counts the asset's tag and name, which v1 treated as shot-visible. v1 did not stamp on image-set or tick changes; v2 does, and a take made with tagged images switched off ignores image-only changes.
+- Primary images are compared by media id, so the same file spelled with different separators no longer reads as a change.
+- The validator allows a follow clip whose shot was deleted (the editor holds that state on purpose) and a take's asset stamp that names a deleted look (it is history).
+- New edit clips are pinned (§9.1). The editor shows pinned or following, flags a clip whose shot has a newer take selected, and offers "use the selected take", pin and follow.
+- The gallery lists every non-archived local file of a kind, so board-only uploads appear in it. Deleting a gallery entry archives the media.
+- An unticked look resolves in this order: primary, pool images on the board, look bindings, tag matches.
+- Lip-sync runs with the same audio share a group key, so they show as one group.
+
+**Step 6**
+
+- The ledger is `checkpoints/job-ledger.json` beside the project. A request carries its job id and a `jobContext` (what the result is for), and the ledger keeps whether the asking page is still attached and whether it was answered. On load the app records what finished without it, marks failures, keeps watching what is still running, and marks requests that were in flight when the server itself stopped `uncertain`, keeping the provider's request id. It does not ask the provider about an uncertain request; that is still to do.
+- A timeline render the encoder can still be polled about is also left open across a reload.
+- Looks are tabs in the asset editor; a shot picks a look in the Generate dialog (`shot.assetLooks`).
+- The impact preview is a dry run of the save: it lists the shots a save would newly flag and names the ones an earlier change had flagged already.
+- The split moved the render tree only. `App.jsx` still holds the state and the handlers as one closure; the files in `workspaces/` take a `studio` prop.
+
+### Not built
+
+Resolving prompt tags by asset id (§9.5), lazy hashing (§9.2), and everything in `ROADMAP.md` outside §6: the MCP server, `resolveInputs` with origins, and the compact interface.

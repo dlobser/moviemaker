@@ -133,3 +133,5 @@ Collapsed shot rows showed 50 × 30 px thumbnails. They are now 96 × 54, and ho
 4. MCP: `get_shot_list_brief` and `import_shot_list` plus read tools first; write tools once `commands.js` exists; SSE reload in the browser.
 5. The Shots workspace rebuilt compact with the Inputs panel and prompt origins; then Assets with looks, Gallery with relationships, Edit.
 6. Impact preview, clip pinning in the interface, the server-side in-flight job ledger.
+
+Status: items 1, 2 and 6 are built, along with looks in the asset editor and a first split of `App.jsx`'s render tree into `frontend/src/workspaces/` with no visual change (`SCHEMA_V2.md` §10). Items 3, 4 and 5 are not started.
