@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import {
   Sparkles,
   Film,
@@ -96,6 +96,12 @@ import { SCHEMA_VERSION, describeProblems, validateProject } from './schema/vali
 import { normalizePath } from './schema/paths.js';
 import * as commands from './project/commands.js';
 import * as jobRecovery from './project/jobRecovery.js';
+import {
+  assetSaveImpact, defaultLookImpact, deleteLookImpact, lookUsage, nextLookName, normalizeAssetDraft, shotLookImpact
+} from './project/assetImpact.js';
+import LookTabs from './looks/LookTabs.jsx';
+import AssetImpactNotice from './looks/AssetImpactNotice.jsx';
+import ShotLookChoice from './looks/ShotLookChoice.jsx';
 import { mergeProject } from './project/merge.js';
 import { findShot as findDocShot, lookFor, mediaByPath, mediaPath } from './project/selectors.js';
 import {
@@ -2576,6 +2582,21 @@ export default function App() {
   // changes. String ops over shots × tags — trivial at personal-project scale.
   const dirtyMap = useMemo(() => buildDirtyMap(doc), [doc.scenes, doc.takes, doc.assetLibrary]);
 
+  // What saving the asset in the editor would do to the shots, worked out as
+  // it is edited: a dry run of the save against the document in hand. It
+  // trails the typing by a beat (the deferred value) rather than holding it up.
+  const deferredAssetDraft = useDeferredValue(assetEditor);
+  const assetImpact = useMemo(
+    () => (deferredAssetDraft ? assetSaveImpact(doc, deferredAssetDraft, { before: dirtyMap }) : null),
+    [doc, deferredAssetDraft, dirtyMap]
+  );
+  /** The document's own record of the asset in the editor (its looks are on it); null for one not saved yet. */
+  const editorAssetRecord = assetEditor?.id ? doc.assetLibrary.find(a => a.id === assetEditor.id) || null : null;
+  const editorLookUsage = useMemo(
+    () => (editorAssetRecord ? lookUsage(doc, editorAssetRecord.id) : {}),
+    [doc, editorAssetRecord]
+  );
+
   /** Shots a batch would actually act on, given the current dialog options. */
   const batchCandidates = (type, scope, onlyMissing, onlyDirty = false) => shotsForScope(scope)
     .filter(({ shot }) => {
@@ -2741,10 +2762,14 @@ export default function App() {
    * regenerations produced — the stale videos. The order matters: a
    * regenerated image flips its video to dirty via the source-image rule.
    */
-  const handleRegenerateStale = async () => {
+  const handleRegenerateStale = async (onlyShots = null) => {
+    // Called with a set of shot ids, only those shots are swept (the asset
+    // editor's "save and regenerate" passes the ones its save flagged).
+    const only = onlyShots instanceof Set ? onlyShots : null;
+    const wanted = (candidates) => (only ? candidates.filter(({ shot }) => only.has(shot.id)) : candidates);
     // The candidates name the document's own shot records; the runners read
     // each shot fresh, as a view, when its turn comes.
-    const imageCandidates = dirtyImageCandidates(docRef.current);
+    const imageCandidates = wanted(dirtyImageCandidates(docRef.current));
     if (imageCandidates.length > 0) {
       showToast(`Regenerating ${imageCandidates.length} stale image${imageCandidates.length === 1 ? '' : 's'}…`, 'info');
       setActiveOverlay('batch');
@@ -2757,7 +2782,7 @@ export default function App() {
     }
 
     // Re-derive from the freshest state: the image stage changed selections.
-    const videoCandidates = dirtyVideoCandidates(docRef.current);
+    const videoCandidates = wanted(dirtyVideoCandidates(docRef.current));
     if (videoCandidates.length === 0) {
       showToast(imageCandidates.length > 0 ? 'Stale images regenerated; no stale videos.' : 'Nothing is stale.', 'success');
       return;
@@ -3604,7 +3629,6 @@ export default function App() {
       return null;
     }
 
-    const images = assetEditor.images || [];
     const assetId = assetEditor.id || commands.newId(docRef.current, 'asset');
     // The editor's draft is flat: the asset's own fields and the fields of the
     // one look it was opened on, side by side. `upsertAsset` puts each where it
@@ -3614,15 +3638,9 @@ export default function App() {
     // the full description to get better reference art is not a reason to
     // flag every shot, so long as the in-shot line is unchanged; it still
     // counts when there is no short one, because then shots really did change.
-    commit(d => commands.upsertAsset(d, {
-      ...assetEditor,
-      id: assetId,
-      tag,
-      images,
-      primaryImage: assetEditor.primaryImage || images[0] || null,
-      inputImages: assetInputImages(assetEditor).filter(p => images.includes(p)),
-      promptWrap: assetEditor.promptWrap || (assetEditor.applyGlobalPrompts ? 'image' : 'asset')
-    }));
+    // (`normalizeAssetDraft` is shared with the impact preview, so what the
+    // editor said a save would do is what this save does.)
+    commit(d => commands.upsertAsset(d, { ...normalizeAssetDraft(assetEditor), id: assetId }));
 
     // Read it back as the editor and the generators see it: flattened with
     // the look that was being edited.
@@ -3644,11 +3662,121 @@ export default function App() {
     return record;
   };
 
-  const handleSaveAsset = () => {
+  /**
+   * Save the asset in the editor and close it.
+   *
+   * `followUp` is what to do about the shots the save flags: nothing (their
+   * takes are kept as they are, stale badge and all), `'show'` them in the
+   * timeline, or `'regenerate'` them. The shots are the ones the editor's
+   * impact notice listed, worked out again here against the document as it is
+   * at the click.
+   */
+  const handleSaveAsset = (followUp = null) => {
+    const flagged = followUp === 'show' || followUp === 'regenerate'
+      ? assetSaveImpact(docRef.current, assetEditor || {}).shots
+      : [];
     const saved = commitAssetDraft();
     if (!saved) return;
     setAssetEditor(null);
-    showToast(`Asset <${saved.tag}> saved.`, 'success');
+
+    if (flagged.length === 0) {
+      showToast(`Asset <${saved.tag}> saved.`, 'success');
+      return;
+    }
+    const count = `${flagged.length} shot${flagged.length === 1 ? '' : 's'}`;
+    if (followUp === 'regenerate') {
+      showToast(`Asset <${saved.tag}> saved. Regenerating ${count}.`, 'info');
+      handleRegenerateStale(new Set(flagged.map(entry => entry.shotId)));
+      return;
+    }
+    // Show them: the timeline, on a scene that has one, filtered to stale shots.
+    const ids = new Set(flagged.map(entry => entry.shotId));
+    const inActive = scenesRef.current.find(scene => scene.id === activeSceneId)?.shots?.some(shot => ids.has(shot.id));
+    if (!inActive) {
+      const scene = scenesRef.current.find(candidate => (candidate.shots || []).some(shot => ids.has(shot.id)));
+      if (scene) setActiveSceneId(scene.id);
+    }
+    setShowOnlyStale(true);
+    setActiveOverlay(null);
+    showToast(`Asset <${saved.tag}> saved. ${count} now stale; the timeline is showing stale shots only.`, 'info');
+  };
+
+  // --- looks ---------------------------------------------------------------
+  //
+  // An asset has one identity and one or more looks. The editor works on one
+  // look at a time; these move between them. Moving always saves the look on
+  // screen first, so there is never an unsaved look behind a tab.
+
+  /** Open one look of a saved asset in the editor. */
+  const openAssetLook = (assetId, lookId) => {
+    const asset = docRef.current.assetLibrary.find(a => a.id === assetId);
+    const look = (asset?.looks || []).find(entry => entry.id === lookId)
+      || (asset?.looks || []).find(entry => entry.id === asset.defaultLookId);
+    if (!asset || !look) return;
+    const record = assetView(docRef.current, asset, look);
+    setAssetEditor({ ...record, images: [...record.images], inputImages: assetInputImages(record) });
+  };
+
+  const handleSwitchLook = (lookId) => {
+    if (!assetEditor || lookId === assetEditor.lookId) return;
+    const saved = commitAssetDraft();
+    if (saved) openAssetLook(saved.id, lookId);
+  };
+
+  /** Start another look as a copy of the one on screen: same text, same images, its own revision. */
+  const handleAddLook = () => {
+    const saved = commitAssetDraft();
+    if (!saved) return;
+    const asset = docRef.current.assetLibrary.find(a => a.id === saved.id);
+    const name = nextLookName(asset);
+    const lookId = commands.newId(docRef.current, 'look');
+    commit(d => commands.addLook(d, saved.id, { id: lookId, name, copyFrom: saved.lookId }));
+    openAssetLook(saved.id, lookId);
+    showToast(`Added "${name}" to <${saved.tag}> as a copy of "${saved.lookName}". Shots keep the look they had; pick this one per shot in the Generate dialog.`, 'info');
+  };
+
+  const handleMakeDefaultLook = () => {
+    const saved = commitAssetDraft();
+    if (!saved) return;
+    const flagged = defaultLookImpact(docRef.current, saved.id, saved.lookId);
+    commit(d => commands.setDefaultLook(d, saved.id, saved.lookId));
+    showToast(
+      `"${saved.lookName}" is now what a bare <${saved.tag}> means.`
+      + (flagged.length > 0 ? ` ${flagged.length} shot${flagged.length === 1 ? '' : 's'} made with the old default ${flagged.length === 1 ? 'is' : 'are'} now stale.` : ''),
+      flagged.length > 0 ? 'warning' : 'success'
+    );
+  };
+
+  const handleDeleteLook = () => {
+    const asset = editorAssetRecord;
+    const look = (asset?.looks || []).find(entry => entry.id === assetEditor?.lookId);
+    if (!asset || !look || asset.looks.length <= 1) return;
+    const users = lookUsage(docRef.current, asset.id)[look.id] || [];
+    const bound = users.filter(entry => entry.bound).length;
+    if (!window.confirm(
+      `Delete the look "${look.name}" of <${asset.tag}>?`
+      + (bound > 0 ? `\n\n${bound} shot${bound === 1 ? '' : 's'} chose it and will go back to the default look.` : '')
+      + '\n\nIts image files stay in the library.'
+    )) return;
+    const flagged = deleteLookImpact(docRef.current, asset.id, look.id);
+    commit(d => commands.deleteLook(d, asset.id, look.id));
+    openAssetLook(asset.id, null);
+    showToast(
+      `Deleted the look "${look.name}".`
+      + (flagged.length > 0 ? ` ${flagged.length} shot${flagged.length === 1 ? '' : 's'} that used it ${flagged.length === 1 ? 'is' : 'are'} now stale.` : ''),
+      'warning'
+    );
+  };
+
+  /** Bind a shot to one look of an asset (null: the asset's default). */
+  const handleSetShotLook = (shotId, assetId, lookId) => {
+    const asset = docRef.current.assetLibrary.find(a => a.id === assetId);
+    const kinds = shotLookImpact(docRef.current, shotId, assetId, lookId);
+    saveProjectState(commit(d => commands.setShotAssetLook(d, shotId, assetId, lookId)));
+    const look = (asset?.looks || []).find(entry => entry.id === (lookId || asset?.defaultLookId));
+    if (kinds.length > 0) {
+      showToast(`This shot now uses "${look?.name || 'Default'}" for <${asset?.tag}>. Its current ${kinds.join(' and ')} ${kinds.length === 1 ? 'was' : 'were'} made with the other look and ${kinds.length === 1 ? 'is' : 'are'} marked stale.`, 'info');
+    }
   };
 
   const handleDeleteAssetEntry = (assetId) => {
@@ -7360,7 +7488,14 @@ export default function App() {
           : '';
         // <Tag> highlighting is derived from the text, not stored: a tag typed
         // by hand and one dropped in by a chip are the same thing.
-        const tagMarks = scanPromptTags(genModalPrompt, assetLibrary).occurrences.map((occurrence, index) => {
+        // Read with the looks this shot binds, as the composition is.
+        const modalShot = shots.find(s => s.id === generationModal.shotId) || null;
+        const modalLibrary = modalShot ? assetLibraryView(doc, modalShot.id) : assetLibrary;
+        const lookChoices = [...new Set(preview.taggedAssets.map(tagged => tagged.id))]
+          .map(id => doc.assetLibrary.find(a => a.id === id))
+          .filter(asset => asset && (asset.looks || []).length > 1)
+          .map(asset => ({ asset, boundLookId: modalShot?.assetLooks?.[asset.id] || null }));
+        const tagMarks = scanPromptTags(genModalPrompt, modalLibrary).occurrences.map((occurrence, index) => {
           const slot = occurrence.asset
             ? preview.imageSources.findIndex(source => source.asset && source.asset.id === occurrence.asset.id)
             : -1;
@@ -7597,6 +7732,13 @@ export default function App() {
                           Undefined tag{preview.missingTags.length === 1 ? '' : 's'}: &lt;{preview.missingTags.join('&gt;, &lt;')}&gt; — add them in Assets or they go through as plain text.
                         </span>
                       </div>
+                    )}
+
+                    {modalShot && (
+                      <ShotLookChoice
+                        entries={lookChoices}
+                        onChange={(assetId, lookId) => handleSetShotLook(modalShot.id, assetId, lookId)}
+                      />
                     )}
 
                     {/* Exactly which images go with the request, in send order. */}
@@ -8394,10 +8536,12 @@ export default function App() {
 
               <div className="media-grid">
                 {assetLibrary.map(asset => {
-                  const usageCount = shots.filter(s => (
-                    extractTags(s.draftImagePrompt).some(t => normalizeTag(t) === normalizeTag(asset.tag)) ||
-                    extractTags(s.draftVideoPrompt).some(t => normalizeTag(t) === normalizeTag(asset.tag))
-                  )).length;
+                  // A shot uses an asset when its tag is in the prompt being
+                  // written or in the prompt that made the take on show: the
+                  // same count the editor's look tabs add up to.
+                  const usageCount = new Set(
+                    Object.values(lookUsage(doc, asset.id)).flat().map(entry => entry.shotId)
+                  ).size;
 
                   return (
                     <div key={asset.id} className="media-card">
@@ -8426,6 +8570,7 @@ export default function App() {
                           {(asset.images?.length || 0) === 0
                             ? 'No image yet — text only'
                             : `${asset.images.length} image${asset.images.length === 1 ? '' : 's'}`} · used in {usageCount} shot{usageCount === 1 ? '' : 's'}
+                          {(asset.looks || []).length > 1 ? ` · ${asset.looks.length} looks` : ''}
                         </span>
                         <div className="media-actions" style={{ display: 'flex', gap: '6px', width: '100%', marginTop: '6px' }}>
                           <button className="btn btn-secondary" style={{ flex: 1, fontSize: '0.75rem', padding: '4px' }} onClick={() => openAssetEditor(asset)}>
@@ -8611,6 +8756,20 @@ export default function App() {
                   sent to shots unless the short one is empty.
                 </span>
               </div>
+
+              <LookTabs
+                looks={editorAssetRecord?.looks || []}
+                activeLookId={assetEditor.lookId || null}
+                defaultLookId={editorAssetRecord?.defaultLookId || null}
+                usage={editorLookUsage}
+                name={assetEditor.lookName || ''}
+                tag={assetEditor.tag}
+                onName={(lookName) => setAssetEditor({ ...assetEditor, lookName })}
+                onSwitch={handleSwitchLook}
+                onAdd={handleAddLook}
+                onMakeDefault={handleMakeDefaultLook}
+                onDelete={handleDeleteLook}
+              />
 
               <div className="form-group">
                 <label className="form-label">In-shot description (substituted for the tag)</label>
@@ -8968,9 +9127,18 @@ export default function App() {
               })()}
             </div>
 
+            <AssetImpactNotice
+              impact={assetImpact}
+              tag={assetEditor.tag}
+              lookName={assetEditor.lookName}
+              multipleLooks={(editorAssetRecord?.looks || []).length > 1}
+              onSaveAndShow={() => handleSaveAsset('show')}
+              onSaveAndRegenerate={() => handleSaveAsset('regenerate')}
+            />
+
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setAssetEditor(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSaveAsset}><Save size={14} /> Save Asset</button>
+              <button className="btn btn-primary" onClick={() => handleSaveAsset()}><Save size={14} /> Save Asset</button>
             </div>
           </div>
         </div>

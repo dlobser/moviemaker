@@ -87,10 +87,15 @@ function changedSince(look, since) {
 // Always in this order, so a badge reads the same however the edits were made.
 const FIELD_ORDER = ['tag', 'name', 'shotDescription', 'description', 'images', 'primary', 'enabled'];
 
-function describeFields(fields) {
+/** What a look's changed fields are called where a person reads them: "description", "reference images", … */
+export function fieldLabels(fields) {
   const rank = (field) => (FIELD_ORDER.includes(field) ? FIELD_ORDER.indexOf(field) : FIELD_ORDER.length);
-  const ordered = [...fields].sort((a, b) => rank(a) - rank(b));
-  const labels = [...new Set(ordered.map(field => FIELD_LABELS[field] || field))];
+  const ordered = [...list(fields)].sort((a, b) => rank(a) - rank(b));
+  return [...new Set(ordered.map(field => FIELD_LABELS[field] || field))];
+}
+
+function describeFields(fields) {
+  const labels = fieldLabels([...fields]);
   return labels.length > 0 ? labels.join(', ') : null;
 }
 

@@ -1,0 +1,204 @@
+/* Looks: the tabs in the asset editor, the notice of what a save would do to
+   the shots, and the per-shot look chooser in the Generate dialog. */
+
+.look-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 14px;
+  padding: 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.look-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.look-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.look-tab:hover {
+  color: var(--text-main, inherit);
+  border-color: var(--primary);
+}
+
+.look-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  cursor: default;
+}
+
+.look-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-tab-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.look-tab-add {
+  border-style: dashed;
+}
+
+.look-tabs-detail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.look-name-input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 6px 9px;
+  font-size: 0.82rem;
+}
+
+.look-action {
+  padding: 5px 9px;
+  font-size: 0.75rem;
+}
+
+.look-default-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.look-tabs-help {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+/* --- what a save would do to the shots --- */
+
+.asset-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 20px;
+  padding: 10px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.asset-impact.quiet {
+  border-color: var(--border-light);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.74rem;
+}
+
+.asset-impact-text {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.asset-impact-text svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning, #f59e0b);
+}
+
+.asset-impact-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asset-impact-shots li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.asset-impact-shot {
+  font-weight: 600;
+}
+
+.asset-impact-scene,
+.asset-impact-kinds,
+.asset-impact-more {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
+.asset-impact-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.asset-impact-actions .btn {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+}
+
+/* --- the look a shot uses, in the Generate dialog --- */
+
+.shot-look-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.shot-look-choice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.shot-look-choice-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shot-look-choice-item select {
+  width: auto;
+  min-width: 130px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
