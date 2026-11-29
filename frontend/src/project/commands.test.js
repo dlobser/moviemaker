@@ -20,6 +20,7 @@ import {
   deleteTake,
   ensureMedia,
   failOpenJobs,
+  followClips,
   linkReferenceToAsset,
   newId,
   pinClips,
@@ -28,6 +29,7 @@ import {
   recordTake,
   relinkMedia,
   removeLookImage,
+  repinClips,
   reorderBinding,
   selectPath,
   selectTake,
@@ -49,7 +51,7 @@ import {
   upsertAsset
 } from './commands.js';
 import {
-  bindingsFor, findAsset, findShot, groupsForShot, lookFor, mediaByPath, selectedPath, takesForShot
+  bindingsFor, boardMedia, findAsset, findShot, groupsForShot, lookFor, mediaByPath, selectedPath, takesForShot
 } from './selectors.js';
 import { migrateProjectV2 } from '../schema/migrateV2.js';
 import { validateProject } from '../schema/validate.js';
@@ -667,7 +669,10 @@ test('taking a file off the board removes its bindings and every shot’s opt-ou
   sound(next);
 
   const back = setReference(next, rain, { kind: 'lighting', tags: ['rain', ''], notes: 'again' }, ctx());
-  assert.deepEqual(back.media[rain].reference, { category: 'lighting', tags: ['rain'], notes: 'again', addedAt: iso(LATER) });
+  assert.deepEqual(back.media[rain].reference, { category: 'lighting', tags: ['rain'], notes: 'again', addedAt: iso(LATER), order: -1 });
+  assert.equal(boardMedia(back)[0].id, rain, 'a new entry goes to the front of the board');
+  const artwork = addMedia(back, { path: 'assets/library/characters/ralph/ralph_03.png', reference: { kind: 'character', position: 'end' } }, ctx());
+  assert.equal(boardMedia(artwork).at(-1).path, 'assets/library/characters/ralph/ralph_03.png', 'self-registered artwork goes to the back');
 });
 
 test('updateReference edits the board entry the way the reference panel names it', () => {
@@ -675,7 +680,7 @@ test('updateReference edits the board entry the way the reference panel names it
   const rain = idOf(state, PATHS.rainStyle);
   const next = updateReference(state, rain, { name: 'Rain, night', kind: 'lighting', tags: ['rain', 'night'], notes: 'wet' }, ctx());
   assert.equal(next.media[rain].name, 'Rain, night');
-  assert.deepEqual(next.media[rain].reference, { category: 'lighting', tags: ['rain', 'night'], notes: 'wet', addedAt: '2026-10-18T09:30:00.000Z' });
+  assert.deepEqual(next.media[rain].reference, { category: 'lighting', tags: ['rain', 'night'], notes: 'wet', addedAt: '2026-10-18T09:30:00.000Z', order: 2 });
   assert.equal(updateReference(state, idOf(state, PATHS.crop1), { name: 'x' }, ctx()), state, 'not on the board');
 });
 
@@ -799,6 +804,33 @@ test('a pinned clip keeps its take after the shot’s selection changes; a follo
   const following = selectTake(state, 'sh_1', 'video', 'out_vid_2001', ctx());
   assert.deepEqual(following.edit.video[0].source, { kind: 'shot', shotId: 'sh_1' });
   assert.equal(selectedPath(following, 'sh_1', 'video'), PATHS.shot1Video1, 'the clip follows whatever this now is');
+});
+
+test('followClips and repinClips move pinned clips back to their shot, or forward to its selection', () => {
+  const state = base();
+  const pinned = pinClips({
+    ...state.edit,
+    audio: [...state.edit.audio, { ...state.edit.audio[0], id: 'at_2', clips: [
+      { ...state.edit.audio[0].clips[0], id: 'ac_2', source: { kind: 'take', takeId: 'out_vid_2002', stream: 'audio' } }
+    ] }]
+  }, state.scenes, state.takes);
+  assert.deepEqual(pinned.video[0].source, { kind: 'take', takeId: 'out_vid_2002' });
+
+  const following = followClips(pinned, state.takes);
+  assert.deepEqual(following.video[0].source, { kind: 'shot', shotId: 'sh_1' });
+  assert.deepEqual(following.audio[1].clips[0].source, { kind: 'shot', shotId: 'sh_1', stream: 'audio' });
+  assert.deepEqual(following.video[1].source, state.edit.video[1].source, 'a media clip has no shot to follow');
+  assert.equal(followClips(following, state.takes), following);
+  assert.equal(followClips(pinned, state.takes, ['vc_2']), pinned, 'narrowed to a clip that is not pinned');
+
+  const reselected = selectTake({ ...state, edit: pinned }, 'sh_1', 'video', 'out_vid_2001', ctx());
+  assert.deepEqual(reselected.edit.video[0].source, { kind: 'take', takeId: 'out_vid_2002' }, 'pinned: unchanged');
+  const caughtUp = repinClips(reselected.edit, reselected.scenes, reselected.takes);
+  assert.deepEqual(caughtUp.video[0].source, { kind: 'take', takeId: 'out_vid_2001' });
+  assert.deepEqual(caughtUp.audio[1].clips[0].source, { kind: 'take', takeId: 'out_vid_2001', stream: 'audio' });
+  assert.deepEqual(caughtUp.video[0].boundTo, pinned.video[0].boundTo, 'the trim is kept for the timeline to judge');
+  assert.equal(repinClips(caughtUp, reselected.scenes, reselected.takes), caughtUp);
+  sound({ ...reselected, edit: caughtUp });
 });
 
 // --- nothing is mutated -------------------------------------------------------------------------------

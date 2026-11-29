@@ -321,7 +321,7 @@ test('a shot’s reference exclusions follow each reference to its media', () =>
 test('a reference record puts its media on the board', () => {
   const { state } = migrate();
   const rain = mediaByPath(state, PATHS.rainStyle);
-  assert.deepEqual(rain.reference, { category: 'style', tags: ['rain'], notes: 'moody', addedAt: '2026-10-18T09:30:00.000Z' });
+  assert.deepEqual(rain.reference, { category: 'style', tags: ['rain'], notes: 'moody', addedAt: '2026-10-18T09:30:00.000Z', order: 2 });
   assert.equal(rain.name, 'Rain style');
   assert.equal(rain.origin.type, 'imported', 'an uploaded reference came from outside');
   assert.equal(mediaByPath(state, PATHS.ralph2).origin.type, 'generated');

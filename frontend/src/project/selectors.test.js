@@ -163,10 +163,16 @@ test('lookImages resolves each pool entry to its media', () => {
 
 // --- the board, paths and bindings ----------------------------------------------------------
 
-test('boardMedia is every media with a reference, oldest first', () => {
+test('boardMedia is every media with a reference, in the order the board was arranged', () => {
   const state = migrated();
-  assert.deepEqual(boardMedia(state).map(m => m.name), ['Ralph turnaround', 'Rain style', 'Ralph 2']);
+  assert.deepEqual(boardMedia(state).map(m => m.name), ['Ralph turnaround', 'Ralph 2', 'Rain style']);
   boardMedia(state).forEach(m => assert.ok(m.reference));
+
+  // An entry with no position of its own falls in after the placed ones, by date.
+  const loose = structuredClone(state);
+  const crop = mediaByPath(loose, PATHS.crop1);
+  crop.reference = { category: 'other', tags: [], notes: '', addedAt: '2026-01-01T00:00:00.000Z' };
+  assert.equal(boardMedia(loose).at(-1).id, crop.id);
 });
 
 test('mediaByPath joins on the migration’s identity rule and tolerates misses', () => {

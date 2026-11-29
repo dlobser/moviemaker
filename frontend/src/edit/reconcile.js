@@ -1,9 +1,11 @@
 // Keeping the edit in step with the shot list as the shot list changes.
 //
-// Content parity needs none of this: a clip resolves its media through its
-// shot every time it is drawn, so re-generating a take is picked up for free.
-// What this handles is *structure* — shots that appeared, shots that were
-// deleted, shots that were reordered — where guessing would destroy work.
+// A clip that follows its shot needs none of this for content: it resolves
+// through the shot every time it is drawn, so a newly selected take is picked
+// up for free. A pinned clip holds its take on purpose. What this handles is
+// *structure* — shots that appeared, shots that were deleted, shots that were
+// reordered — where guessing would destroy work. A clip belongs to a shot
+// whether it follows it or is pinned to one of its takes.
 //
 // So nothing here runs on its own. Each change is offered, counted, and applied
 // only when asked, because "the running order changed underneath me while I was
@@ -12,15 +14,17 @@
 // The one rule throughout: reordering and inserting must preserve trims,
 // transitions and links. Rebuilding from scratch is a separate, deliberate act.
 
-import { createVideoClip } from './model.js';
+import { clipShotId, createVideoClip, newShotSource, selectedTakeIdOf } from './model.js';
 import { normalize } from './timing.js';
 
+const scenesOf = (project) => (Array.isArray(project) ? project : (project?.scenes || []));
+
 /** Every shot in story order that has something to show. */
-export function storyOrder(scenes) {
+export function storyOrder(project) {
   const shots = [];
-  for (const scene of scenes || []) {
+  for (const scene of scenesOf(project)) {
     for (const shot of scene.shots || []) {
-      if (!shot.selectedVideo && !shot.selectedImage) continue;
+      if (!selectedTakeIdOf(shot)) continue;
       shots.push(shot);
     }
   }
@@ -32,18 +36,23 @@ export function storyOrder(scenes) {
  *
  * `reordered` compares only the shots present in both, so a pending insertion
  * does not also register as a reorder and get counted twice.
+ *
+ * `project` carries the document's `scenes` and `takes`; a timing context
+ * does. A pinned clip whose take is gone belongs to no shot any more, and is
+ * an orphan like a follow clip whose shot is gone.
  */
-export function diffShots(edit, scenes) {
-  const story = storyOrder(scenes);
+export function diffShots(edit, project) {
+  const story = storyOrder(project);
   const storyIds = story.map(shot => shot.id);
   const storySet = new Set(storyIds);
 
   const placed = [];
   const orphaned = [];
   for (const clip of edit.video || []) {
-    const shotId = clip.source?.kind === 'shot' ? clip.source.shotId : null;
-    if (!shotId) continue;
-    if (storySet.has(shotId)) placed.push(shotId);
+    const kind = clip.source?.kind;
+    if (kind !== 'shot' && kind !== 'take') continue;
+    const shotId = clipShotId(clip, project);
+    if (shotId && storySet.has(shotId)) placed.push(shotId);
     else orphaned.push(clip.id);
   }
 
@@ -63,25 +72,26 @@ export function diffShots(edit, scenes) {
  *
  * A shot inserted between two others in the shot list lands between their clips
  * rather than at the end of the timeline, which is almost always what was meant
- * — you added a shot to a scene, not an epilogue.
+ * — you added a shot to a scene, not an epilogue. The new clip is pinned to
+ * the take the shot shows now, like every clip made after the v2 migration.
  */
 export function insertNewShots(edit, scenes, ctx) {
-  const { added } = diffShots(edit, scenes);
+  const { added } = diffShots(edit, ctx);
   if (added.length === 0) return edit;
 
-  const storyIds = storyOrder(scenes).map(shot => shot.id);
+  const storyIds = storyOrder(ctx).map(shot => shot.id);
   const rank = new Map(storyIds.map((id, index) => [id, index]));
   const video = [...edit.video];
 
   for (const shot of added) {
-    const clip = createVideoClip({ kind: 'shot', shotId: shot.id });
+    const clip = createVideoClip(newShotSource(shot));
     const target = rank.get(shot.id);
 
     // Sit after the last clip whose shot comes earlier in the story. Clips for
     // shots no longer in the list are skipped rather than used as landmarks.
     let index = video.length;
     for (let position = 0; position < video.length; position += 1) {
-      const otherId = video[position].source?.shotId;
+      const otherId = clipShotId(video[position], ctx);
       const otherRank = otherId != null ? rank.get(otherId) : undefined;
       if (otherRank === undefined) continue;
       if (otherRank > target) { index = position; break; }
@@ -95,7 +105,7 @@ export function insertNewShots(edit, scenes, ctx) {
 
 /** Drop clips whose shot has been deleted, and any audio linked to them. */
 export function pruneOrphans(edit, scenes, ctx) {
-  const { orphaned } = diffShots(edit, scenes);
+  const { orphaned } = diffShots(edit, ctx);
   if (orphaned.length === 0) return edit;
 
   const gone = new Set(orphaned);
@@ -117,12 +127,12 @@ export function pruneOrphans(edit, scenes, ctx) {
  * has gone stay put relative to the clip they currently follow.
  */
 export function matchStoryOrder(edit, scenes, ctx) {
-  const rank = new Map(storyOrder(scenes).map((shot, index) => [shot.id, index]));
+  const rank = new Map(storyOrder(ctx).map((shot, index) => [shot.id, index]));
 
   // Decorate with the current position so the sort is stable, and so a clip
   // with no story rank keeps the neighbour it already had.
   const decorated = edit.video.map((clip, index) => {
-    const shotId = clip.source?.kind === 'shot' ? clip.source.shotId : null;
+    const shotId = clipShotId(clip, ctx);
     const order = shotId != null && rank.has(shotId) ? rank.get(shotId) : null;
     return { clip, index, order };
   });

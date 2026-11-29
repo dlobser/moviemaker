@@ -215,12 +215,24 @@ export function lookEnabledPaths(state, assetId, shotId = null) {
 
 // --- the board and bindings ---------------------------------------------------------
 
-/** Every media on the reference board, oldest first (v1 kept the board in insertion order). */
+/**
+ * Every media on the reference board, in board order: by `reference.order`,
+ * the position each entry was given when it was put up. Entries without one
+ * (a hand-edited file) fall in by the day they were added.
+ */
 export function boardMedia(state) {
+  const added = (record) => String(record.reference.addedAt || record.createdAt || '');
+  const position = (record) => (Number.isFinite(record.reference.order) ? record.reference.order : null);
   return Object.values(isObject(state?.media) ? state.media : {})
     .filter(record => isObject(record) && isObject(record.reference))
     .map((record, index) => ({ record, index }))
-    .sort((a, b) => String(a.record.createdAt || '').localeCompare(String(b.record.createdAt || '')) || a.index - b.index)
+    .sort((a, b) => {
+      const [pa, pb] = [position(a.record), position(b.record)];
+      if (pa !== null && pb !== null && pa !== pb) return pa - pb;
+      if (pa !== null && pb === null) return -1;
+      if (pa === null && pb !== null) return 1;
+      return added(a.record).localeCompare(added(b.record)) || a.index - b.index;
+    })
     .map(entry => entry.record);
 }
 

@@ -420,7 +420,8 @@ export function composeGenerationPrompt({
           // With inference off, the board contributes nothing and an unticked
           // asset falls back to its primary alone — exactly what it did before.
           references: inferring ? references : [],
-          refKinds
+          refKinds,
+          operation: type
         }).filter(candidate => !candidate.refId || !refExclusions.has(candidate.refId))
       }));
       const maxRank = perAsset.reduce((max, { candidates }) => Math.max(max, candidates.length), 0);

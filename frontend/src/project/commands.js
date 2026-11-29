@@ -187,7 +187,16 @@ export function createScene(overrides = {}, ctx) {
 
 // --- media -------------------------------------------------------------------------
 
-function referenceFacet(input, c, previous = null) {
+/** The board position for a new entry: before everything (`start`) or after it (`end`). */
+function boardEdge(state, position) {
+  const orders = Object.values(state?.media || {})
+    .map(record => record?.reference?.order)
+    .filter(Number.isFinite);
+  if (orders.length === 0) return 0;
+  return position === 'end' ? Math.max(...orders) + 1 : Math.min(...orders) - 1;
+}
+
+function referenceFacet(state, input, c, previous = null) {
   const source = isObject(input) ? input : {};
   const category = REFERENCE_CATEGORIES.includes(source.category) ? source.category
     : REFERENCE_CATEGORIES.includes(source.kind) ? source.kind
@@ -196,7 +205,12 @@ function referenceFacet(input, c, previous = null) {
     category,
     tags: Array.isArray(source.tags) ? source.tags.filter(Boolean) : list(previous?.tags),
     notes: typeof source.notes === 'string' ? source.notes : text(previous?.notes),
-    addedAt: source.addedAt || previous?.addedAt || c.at()
+    addedAt: source.addedAt || previous?.addedAt || c.at(),
+    // New entries go to the front of the board, where v1 put an upload;
+    // `position: 'end'` is for artwork an asset registers by itself.
+    order: Number.isFinite(source.order) ? source.order
+      : Number.isFinite(previous?.order) ? previous.order
+        : boardEdge(state, source.position === 'end' ? 'end' : 'start')
   };
 }
 
@@ -219,7 +233,7 @@ export function addMedia(state, input = {}, ctx) {
       next = { ...next, origin: { ...unknownOrigin(), ...input.origin } };
     }
     if (input.reference && !existing.reference) {
-      next = { ...next, reference: referenceFacet(input.reference, c) };
+      next = { ...next, reference: referenceFacet(state, input.reference, c) };
     }
     if (existing.archived && input.keepArchived !== true) next = { ...next, archived: false };
     return next === existing ? state : setMedia(state, next);
@@ -240,7 +254,7 @@ export function addMedia(state, input = {}, ctx) {
     height: null,
     durationSec: null,
     origin: { ...unknownOrigin(), ...(isObject(input.origin) ? input.origin : {}) },
-    reference: input.reference ? referenceFacet(input.reference, c) : null,
+    reference: input.reference ? referenceFacet(state, input.reference, c) : null,
     tags: [],
     notes: text(input.notes),
     rating: null,
@@ -337,7 +351,7 @@ export function setReference(state, mediaId, reference, ctx) {
   if (!record) return state;
 
   if (reference) {
-    return setMedia(state, { ...record, reference: referenceFacet(reference, c, record.reference) });
+    return setMedia(state, { ...record, reference: referenceFacet(state, reference, c, record.reference) });
   }
   if (!record.reference) return state;
 
@@ -373,7 +387,7 @@ export function updateReference(state, mediaId, patch = {}, ctx) {
     next = setMedia(next, {
       ...record,
       name: renamed ? patch.name : record.name,
-      reference: Object.keys(facetPatch).length > 0 ? referenceFacet(facetPatch, c, record.reference) : record.reference
+      reference: Object.keys(facetPatch).length > 0 ? referenceFacet(state, facetPatch, c, record.reference) : record.reference
     });
   }
   if ('assetId' in patch) next = linkReferenceToAsset(next, mediaId, patch.assetId || null, c);
@@ -1511,4 +1525,59 @@ export function pinClips(edit, scenes, takes) {
     return clips.some((clip, index) => clip !== track.clips[index]) ? { ...track, clips } : track;
   });
   return changed ? { ...edit, video, audio } : edit;
+}
+
+function mapClips(edit, update) {
+  if (!isObject(edit)) return edit;
+  let changed = false;
+  const apply = (clip) => {
+    const next = update(clip);
+    if (next !== clip) changed = true;
+    return next;
+  };
+  const video = list(edit.video).map(apply);
+  const audio = list(edit.audio).map(track => {
+    const clips = list(track?.clips).map(apply);
+    return clips.some((clip, index) => clip !== track.clips[index]) ? { ...track, clips } : track;
+  });
+  return changed ? { ...edit, video, audio } : edit;
+}
+
+/**
+ * The opposite of `pinClips`: every clip pinned to a take goes back to
+ * following the shot that owns the take. `clipIds` narrows it to those clips;
+ * omit it for all of them. Media clips and takes no shot owns are left alone.
+ */
+export function followClips(edit, takes, clipIds = null) {
+  const only = clipIds ? new Set(clipIds) : null;
+  return mapClips(edit, clip => {
+    if (clip?.source?.kind !== 'take' || (only && !only.has(clip.id))) return clip;
+    const shotId = takes?.[clip.source.takeId]?.owner?.shotId;
+    if (!shotId) return clip;
+    const source = { kind: 'shot', shotId };
+    if (clip.source.stream) source.stream = clip.source.stream;
+    return { ...clip, source };
+  });
+}
+
+/**
+ * Bring pinned clips up to date: each clip pinned to a take its shot no
+ * longer selects is pinned to what the shot shows now. The clip stays pinned
+ * and keeps its trim, which the timeline will flag if it no longer fits.
+ * `clipIds` narrows it to those clips.
+ */
+export function repinClips(edit, scenes, takes, clipIds = null) {
+  const shots = new Map(list(scenes).flatMap(scene => list(scene?.shots)).map(shot => [shot?.id, shot]));
+  const only = clipIds ? new Set(clipIds) : null;
+  return mapClips(edit, clip => {
+    const source = clip?.source;
+    if (source?.kind !== 'take' || (only && !only.has(clip.id))) return clip;
+    const shot = shots.get(takes?.[source.takeId]?.owner?.shotId);
+    if (!shot) return clip;
+    const current = source.stream === 'audio'
+      ? shot.selection?.video
+      : (shot.selection?.video || shot.selection?.image);
+    if (!current || current === source.takeId || !isObject(takes?.[current])) return clip;
+    return { ...clip, source: { ...source, takeId: current } };
+  });
 }

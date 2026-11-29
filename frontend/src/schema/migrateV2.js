@@ -501,7 +501,7 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
   // --- 8. board and bindings ----------------------------------------------------
 
   const mediaByRef = new Map();
-  references.forEach(ref => {
+  references.forEach((ref, boardIndex) => {
     const mediaId = indexPath(ref.path, { kind: 'image', name: ref.name, priority: 1, createdAt: ref.createdAt });
     if (!mediaId) {
       report.skipped.referencesWithoutPath.push(ref.id);
@@ -512,13 +512,15 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
       report.skipped.duplicateReferences.push(ref.id);
       return;
     }
-    // `addedAt` keeps the board's own order: a file can be older than the day
-    // it was pinned up, and v1 listed the board in the order things were added.
+    // `order` keeps the board exactly as it was arranged: v1 put uploads at
+    // the front and generated artwork at the back, so neither a file's age nor
+    // the day it was pinned up reproduces it. `addedAt` is that day.
     media[mediaId].reference = {
       category: ref.kind,
       tags: [...ref.tags],
       notes: ref.notes,
-      addedAt: isIso(ref.createdAt) ? ref.createdAt : null
+      addedAt: isIso(ref.createdAt) ? ref.createdAt : null,
+      order: boardIndex
     };
     // `source` is the one piece of history a v1 reference record kept: an
     // upload came from outside; 'generated' is asset artwork that registered

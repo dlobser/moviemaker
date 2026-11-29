@@ -14,7 +14,8 @@
 // (smart) or sorts it by start time and reads the overlaps back (free).
 
 import {
-  resolveClipSource, findShot, createAudioTrack, createAudioClip, FALLBACK_CLIP_SECONDS
+  resolveClipSource, findShot, clipShotId, boundToOf, isTrimStale,
+  createAudioTrack, createAudioClip, FALLBACK_CLIP_SECONDS
 } from './model.js';
 
 /** No clip may be trimmed shorter than this. Roughly one frame at 24fps. */
@@ -25,13 +26,26 @@ const EPSILON = 1e-4;
 
 /**
  * @typedef {object} TimingContext
- * @property {Array} scenes    the shot list, for resolving shot-backed clips
- * @property {object} durations probe cache keyed by asset path
+ * @property {Array} scenes    the shot list, for resolving clips that follow a shot
+ * @property {object} takes    the document's takes, for resolving pinned clips
+ * @property {object} media    the document's media, for turning either into a file
+ * @property {object} durations probe cache keyed by media id
  * @property {number} [fallbackSeconds] how long to hold a still with no explicit out
  */
 
-export function makeContext(scenes, durations, fallbackSeconds = FALLBACK_CLIP_SECONDS) {
-  return { scenes: scenes || [], durations: durations || {}, fallbackSeconds };
+/**
+ * `project` is the document (or anything carrying its `scenes`, `takes` and
+ * `media`). A bare scene list is accepted too and resolves no takes.
+ */
+export function makeContext(project, durations, fallbackSeconds = FALLBACK_CLIP_SECONDS) {
+  const scenes = Array.isArray(project) ? project : (project?.scenes || []);
+  return {
+    scenes,
+    takes: (!Array.isArray(project) && project?.takes) || {},
+    media: (!Array.isArray(project) && project?.media) || {},
+    durations: durations || {},
+    fallbackSeconds
+  };
 }
 
 // --- clip measurement -------------------------------------------------------
@@ -45,10 +59,10 @@ export function makeContext(scenes, durations, fallbackSeconds = FALLBACK_CLIP_S
  * against a number we made up would silently destroy the user's edit.
  */
 export function sourceDuration(clip, ctx) {
-  const resolved = resolveClipSource(clip, ctx.scenes);
+  const resolved = resolveClipSource(clip, ctx);
   if (resolved.kind === 'image') return Infinity;
   if (!resolved.path) return Infinity;
-  const probe = ctx.durations[resolved.path];
+  const probe = ctx.durations[resolved.mediaId];
   const duration = Number(probe?.duration);
   return Number.isFinite(duration) && duration > 0 ? duration : Infinity;
 }
@@ -67,9 +81,9 @@ export function maxOut(clip, ctx) {
  * mistake of the two.
  */
 export function sourceHasAudio(clip, ctx) {
-  const resolved = resolveClipSource(clip, ctx.scenes);
+  const resolved = resolveClipSource(clip, ctx);
   if (resolved.kind === 'image' || !resolved.path) return false;
-  const probe = ctx.durations[resolved.path];
+  const probe = ctx.durations[resolved.mediaId];
   return probe?.hasAudio !== false;
 }
 
@@ -100,8 +114,10 @@ export function clipLength(clip, ctx) {
 function stillSeconds(clip, ctx) {
   const perClip = Number(clip.stillSeconds);
   if (Number.isFinite(perClip) && perClip > 0) return perClip;
-  if (clip.source?.kind === 'shot') {
-    const shot = findShot(ctx.scenes, clip.source.shotId);
+  // A pinned still holds for its shot's length just as a following one does.
+  const shotId = clipShotId(clip, ctx);
+  if (shotId) {
+    const shot = findShot(ctx.scenes, shotId);
     const perShot = Number(shot?.videoDuration);
     if (Number.isFinite(perShot) && perShot > 0) return perShot;
   }
@@ -298,7 +314,7 @@ export function setClipTrim(edit, clipId, edge, value, ctx) {
   if (index < 0) return edit;
 
   const clip = edit.video[index];
-  const resolved = resolveClipSource(clip, ctx.scenes);
+  const resolved = resolveClipSource(clip, ctx);
   const limit = maxOut(clip, ctx);
   const currentOut = effectiveOut(clip, ctx);
 
@@ -323,7 +339,7 @@ export function setClipTrim(edit, clipId, edge, value, ctx) {
     out: nextOut,
     start: nextStart,
     manual: true,
-    boundTo: resolved.path || clip.boundTo
+    boundTo: boundToOf(resolved) || clip.boundTo
   };
 
   const video = [...edit.video];
@@ -414,9 +430,9 @@ export function splitClipAtTime(edit, clipId, time, ctx) {
 
   const inPoint = Number(clip.in) || 0;
   const cut = inPoint + offset;
-  const resolved = resolveClipSource(clip, ctx.scenes);
+  const resolved = resolveClipSource(clip, ctx);
 
-  const left = { ...clip, out: cut, manual: true, boundTo: resolved.path || clip.boundTo };
+  const left = { ...clip, out: cut, manual: true, boundTo: boundToOf(resolved) || clip.boundTo };
   const right = {
     ...clip,
     id: `${clip.id}_b${Math.random().toString(36).slice(2, 6)}`,
@@ -425,7 +441,7 @@ export function splitClipAtTime(edit, clipId, time, ctx) {
     start: clip.start + offset,
     transition: null,
     manual: true,
-    boundTo: resolved.path || clip.boundTo
+    boundTo: boundToOf(resolved) || clip.boundTo
   };
 
   const video = [...edit.video];
@@ -723,9 +739,9 @@ export function autoLinkClipAudio(edit, ctx) {
   let next = edit;
   for (const clip of edit.video) {
     if (clip.audio?.detached) continue;
-    const resolved = resolveClipSource(clip, ctx.scenes);
+    const resolved = resolveClipSource(clip, ctx);
     if (resolved.kind !== 'video' || !resolved.path) continue;
-    if (ctx.durations?.[resolved.path]?.hasAudio !== true) continue;
+    if (ctx.durations?.[resolved.mediaId]?.hasAudio !== true) continue;
     next = detachClipAudio(next, clip.id, ctx);
   }
   return next;
@@ -756,10 +772,11 @@ export function reattachClipAudio(edit, videoClipId, ctx) {
 export function buildTimeline(edit, ctx) {
   const video = edit.video.map((clip, index) => {
     const length = clipLength(clip, ctx);
+    const resolved = resolveClipSource(clip, ctx);
     return {
       clip,
       index,
-      resolved: resolveClipSource(clip, ctx.scenes),
+      resolved,
       start: clip.start,
       end: clip.start + length,
       length,
@@ -768,9 +785,13 @@ export function buildTimeline(edit, ctx) {
       hasAudio: sourceHasAudio(clip, ctx),
       transition: clip.transition || null,
       // Flagged when a trim was measured against a take that is no longer the
-      // select, so the UI can badge it instead of silently mangling the edit.
-      stale: Boolean(clip.boundTo && resolveClipSource(clip, ctx.scenes).path
-        && clip.boundTo !== resolveClipSource(clip, ctx.scenes).path)
+      // one under the clip, so the UI can badge it instead of silently
+      // mangling the edit. Judged by take or media id, never by path.
+      stale: isTrimStale(clip, resolved),
+      // Pinned clips say which take they hold and whether the shot has since
+      // moved on to another, so the strip can offer to catch up.
+      pinned: clip.source?.kind === 'take',
+      behind: clip.source?.kind === 'take' && isBehind(clip, ctx)
     };
   });
 
@@ -800,7 +821,7 @@ export function buildTimeline(edit, ctx) {
       const length = clipLength(clip, ctx);
       return {
         clip,
-        resolved: resolveClipSource(clip, ctx.scenes),
+        resolved: resolveClipSource(clip, ctx),
         start,
         end: start + length,
         length,
@@ -831,6 +852,21 @@ export function buildTimeline(edit, ctx) {
     anySolo,
     duration: ends.length ? Math.max(...ends) : 0
   };
+}
+
+/**
+ * Whether a pinned clip holds a take its shot no longer selects. Only a take
+ * of the kind the shot now shows counts: a clip pinned to a still is behind
+ * once the shot has a video, as a follow clip would have upgraded itself.
+ */
+export function isBehind(clip, ctx) {
+  const source = clip?.source;
+  if (source?.kind !== 'take' || source.stream === 'audio') return false;
+  const take = ctx.takes?.[source.takeId];
+  const shot = take ? findShot(ctx.scenes, take.owner?.shotId) : null;
+  if (!shot) return false;
+  const current = shot.selection?.video || shot.selection?.image || null;
+  return Boolean(current) && current !== source.takeId;
 }
 
 /** Whether a track should be heard, taking mute and the solo state together. */
