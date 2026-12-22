@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Camera, ChevronDown, ChevronUp, FileText, FolderOpen, Maximize2, Music, Pin, RefreshCw, RotateCcw,
-  SlidersHorizontal, Sparkles, Trash2, X
+  Settings, SlidersHorizontal, Sparkles, Trash2, X
 } from 'lucide-react';
 import { IMAGE_MODELS, VIDEO_MODELS, durationOptions, modelCapabilities, sizeOptions, snapDuration } from '../catalog.js';
 import { isStatic } from '../client.js';
@@ -40,6 +40,13 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? cards : cards.slice(0, RECIPES_SHOWN);
   const takeCount = cards.reduce((sum, card) => sum + card.takes.length, 0);
+  // What the arrow keys step through in the large preview: every take, in the
+  // order the cards show them.
+  const sequence = cards.flatMap(card => card.takes.map(take => ({
+    path: take.path,
+    name: [take.name || 'Take', card.number && `Recipe ${card.number}`].filter(Boolean).join(' · ')
+  })));
+  const zoom = (path, name) => handleImageDoubleClick(path, name, isImage ? { sequence, shotId: shot.id } : {});
 
   return (
     <div className="stage-body">
@@ -49,7 +56,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
             <p>{isImage ? 'No image yet. Write what you want below and generate, or choose one you already have.' : 'No video yet. Set where it starts and ends, write the motion, then generate.'}</p>
           </div>
         )}
-        {selected && isImage && <AssetImage path={selected} alt={shot.name || 'Selected image'} onDoubleClick={() => handleImageDoubleClick(selected, shot.name)} />}
+        {selected && isImage && <AssetImage path={selected} alt={shot.name || 'Selected image'} onDoubleClick={() => zoom(selected, shot.name)} />}
         {selected && !isImage && <AssetVideo path={selected} controls loop />}
       </div>
 
@@ -57,7 +64,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
         <button type="button" className="btn btn-secondary" onClick={() => openMediaPicker(shot.id, type)}>
           <FolderOpen size={16} /> {selected ? 'Replace from project' : 'Choose from project'}
         </button>
-        {selected && isImage && <button type="button" className="btn btn-quiet" onClick={() => handleImageDoubleClick(selected, shot.name)}><Maximize2 size={16} /> Zoom and crop</button>}
+        {selected && isImage && <button type="button" className="btn btn-quiet" onClick={() => zoom(selected, shot.name)}><Maximize2 size={16} /> Zoom and crop</button>}
         {selected && isImage && <button type="button" className="btn btn-quiet" onClick={() => handleAddPathToBoard(selected, shot.name)}><Pin size={16} /> Add to references</button>}
         {selected && !isImage && (
           <button
@@ -118,7 +125,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
             selected={selected}
             count={count}
             onPick={(path) => handleUpdateShotField(shot.id, field, path)}
-            onZoom={(take) => isImage && handleImageDoubleClick(take.path, take.name)}
+            onZoom={(take) => isImage && zoom(take.path, sequence.find(entry => entry.path === take.path)?.name || take.name)}
             onDelete={(take) => handleDeleteNestedOutput(shot.id, type, card.group.id, take.id)}
             onAgain={() => handleGenerateAgain(shot.id, type, card.group.id, count)}
             onUseSettings={() => openGenerationModal(type, shot.id, card.group.id, { fromShot: true })}
@@ -266,18 +273,25 @@ function RecipeCard({ card, type, current, selected, count, onPick, onZoom, onDe
       <div className="recipe-bar">
         <span className="recipe-label" title={text}>{label}{current && <em> · in use</em>}</span>
         {group && (
-          <button type="button" className="btn btn-secondary btn-compact" onClick={onAgain} title={`Make ${count} more with exactly this prompt and these settings`}>
-            <RotateCcw size={15} /> Again{count > 1 ? ` ×${count}` : ''}
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon"
+            onClick={onAgain}
+            aria-label={`Again: make ${count} more with this recipe`}
+            title={`Again: make ${count} more with exactly this prompt and these settings`}
+          >
+            <RotateCcw size={16} />{count > 1 && <span className="btn-icon-count">{count}</span>}
           </button>
         )}
         <button
           type="button"
-          className="btn btn-quiet btn-compact recipe-toggle"
+          className="btn btn-quiet btn-icon recipe-toggle"
           aria-expanded={open}
-          title={open ? 'Hide the settings' : 'The prompt, model and inputs these takes were made with'}
+          aria-label="Settings"
+          title={open ? 'Hide the settings' : 'Settings: the prompt, model and inputs these takes were made with'}
           onClick={() => setOpen(value => !value)}
         >
-          Settings {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          <Settings size={17} />
         </button>
       </div>
 

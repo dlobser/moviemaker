@@ -4708,8 +4708,13 @@ export default function App() {
   };
 
   // --- DOUBLE CLICK ZOOM SYSTEM ---
-  const handleImageDoubleClick = (path, name) => {
-    setZoomImage({ path, name });
+  /**
+   * Open the large preview. `sequence` ([{ path, name }]) is what the arrow
+   * keys step through, a shot's takes; `shotId` lets the preview put the one
+   * on screen to use for that shot.
+   */
+  const handleImageDoubleClick = (path, name, { sequence = null, shotId = null } = {}) => {
+    setZoomImage({ path, name, sequence, shotId });
     setZoomScale(1);
     setPanOffset({ x: 0, y: 0 });
   };

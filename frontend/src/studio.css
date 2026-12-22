@@ -303,8 +303,23 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--mark); }
 .recipe-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--chalk-2); }
 .recipe-label em { font-style: normal; color: var(--mark); }
 .btn-compact { min-height: 30px; padding: 0 10px; font-size: 13px; }
-.recipe-toggle { gap: 4px; }
-.recipe.open .recipe-toggle { color: var(--chalk); }
+.btn-icon { position: relative; width: 34px; min-height: 30px; padding: 0; justify-content: center; }
+.btn-icon-count {
+  position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--mark); color: var(--mark-ink); font-size: 11px; font-weight: 700; line-height: 17px; text-align: center;
+}
+.recipe.open .recipe-toggle { color: var(--mark); background: var(--field-bg); }
+
+/* Stepping through takes in the large preview. */
+.zoom-step {
+  position: absolute; top: 50%; z-index: 4; display: grid; place-items: center; width: 48px; height: 64px; margin-top: -32px; padding: 0;
+  background: rgba(27, 28, 29, 0.7); border: 1px solid var(--raised); border-radius: var(--radius-md); color: var(--chalk); cursor: pointer;
+}
+.zoom-step:hover { border-color: var(--mark); }
+.zoom-step.prev { left: 16px; }
+.zoom-step.next { right: 16px; }
+.zoom-count { font-size: 13px; color: var(--chalk-2); white-space: nowrap; }
+.zoom-in-use { color: var(--mark); font-size: 13px; font-weight: 600; }
 .recipe-settings { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--panel); border-radius: var(--radius-sm); }
 .recipe-prompt { margin: 0; color: var(--chalk); font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
 .recipe-prompt em { color: var(--chalk-3); }

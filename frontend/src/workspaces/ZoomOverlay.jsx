@@ -1,4 +1,5 @@
-import { FolderOpen, Maximize2, Minimize2, X } from 'lucide-react';
+import { useEffect } from 'react';
+import { Check, ChevronLeft, ChevronRight, FolderOpen, Maximize2, Minimize2, X } from 'lucide-react';
 import { AssetImage } from '../AssetMedia.jsx';
 
 /**
@@ -15,8 +16,44 @@ export default function ZoomOverlay({ studio }) {
     handleWheelZoom, handleZoom, imgNaturalSize, isCropping, isDraggingCrop, panOffset,
     setCropAspectHeight, setCropAspectWidth, setCropDragStart, setCropWidthPercent, setCropX,
     setCropY, setImgNaturalSize, setIsCropping, setIsDraggingCrop, setZoomImage, zoomImage,
-    zoomImageUrl, zoomScale
+    zoomImageUrl, zoomScale, handleUpdateShotField, shots
   } = studio;
+
+  // Opened on a shot's take, the preview carries the shot's other takes: Left
+  // and Right step through them, Enter uses the one on screen, Esc closes.
+  const sequence = zoomImage?.sequence || [];
+  const index = sequence.findIndex(entry => entry.path === zoomImage?.path);
+  const canStep = sequence.length > 1 && index >= 0 && !isCropping;
+  const shot = zoomImage?.shotId ? shots.find(entry => entry.id === zoomImage.shotId) : null;
+  const inUse = Boolean(shot && shot.selectedImage === zoomImage?.path);
+  // From the preview's latest state, so a held arrow key keeps stepping.
+  const step = (by) => setZoomImage(prev => {
+    const list = prev?.sequence || [];
+    const at = list.findIndex(entry => entry.path === prev.path);
+    const next = at < 0 ? null : list[(at + by + list.length) % list.length];
+    return next ? { ...prev, path: next.path, name: next.name } : prev;
+  });
+  const use = () => { if (shot && !inUse) handleUpdateShotField(shot.id, 'selectedImage', zoomImage.path); };
+  const close = () => { setZoomImage(null); setIsCropping(false); };
+
+  useEffect(() => {
+    if (!zoomImage) return undefined;
+    const onKey = (event) => {
+      if (event.target.closest?.('input, textarea, select')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (isCropping) setIsCropping(false); else close();
+      } else if (canStep && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        step(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 'Enter' && shot && !isCropping) {
+        event.preventDefault();
+        use();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <>
@@ -36,8 +73,12 @@ export default function ZoomOverlay({ studio }) {
         return (
           <div className="zoom-modal" onWheel={isCropping ? undefined : handleWheelZoom}>
             <div className="zoom-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-              <span style={{ fontWeight: 'bold' }}>
-                {isCropping ? `Cropping: ${zoomImage.name}` : `Zooming Viewport: ${zoomImage.name}`}
+              <span style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 'bold' }}>
+                {isCropping ? `Cropping: ${zoomImage.name}` : zoomImage.name}
+                {canStep && <span className="zoom-count" title="Left and Right arrows step through this shot's takes">{index + 1} / {sequence.length}</span>}
+                {shot && !isCropping && (inUse
+                  ? <span className="zoom-in-use"><Check size={14} /> In use for this shot</span>
+                  : <button type="button" className="btn btn-secondary" title="Enter" onClick={use}><Check size={15} /> Use this take</button>)}
               </span>
 
               {isCropping ? (
@@ -116,10 +157,7 @@ export default function ZoomOverlay({ studio }) {
                   <button className="btn btn-accent" onClick={() => handleRevealInExplorer(zoomImage.path)}>
                     <FolderOpen size={14} /> Show in File Explorer
                   </button>
-                  <button className="btn btn-danger" style={{ borderRadius: '50%' }} onClick={() => {
-                    setZoomImage(null);
-                    setIsCropping(false);
-                  }}>
+                  <button className="btn btn-danger" style={{ borderRadius: '50%' }} title="Close (Esc)" onClick={close}>
                     <X size={16} />
                   </button>
                 </div>
@@ -205,6 +243,12 @@ export default function ZoomOverlay({ studio }) {
                 onMouseUp={handleDragEnd}
                 onMouseLeave={handleDragEnd}
               >
+                {canStep && (
+                  <>
+                    <button type="button" className="zoom-step prev" aria-label="Previous take" title="Previous take (Left arrow)" onMouseDown={(e) => e.stopPropagation()} onClick={() => step(-1)}><ChevronLeft size={28} /></button>
+                    <button type="button" className="zoom-step next" aria-label="Next take" title="Next take (Right arrow)" onMouseDown={(e) => e.stopPropagation()} onClick={() => step(1)}><ChevronRight size={28} /></button>
+                  </>
+                )}
                 <AssetImage path={zoomImage.path}
                   className="zoom-image"
                   style={{

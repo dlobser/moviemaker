@@ -28,7 +28,8 @@ const readLayout = () => {
 export default function ShotsWorkspace({ studio }) {
   const {
     activeOverlay, activeScene, activeShotId, concatenatedVideo, generationModal, handleAddShot, handleGenerateAgain,
-    handleImportShotList, scenes, setActiveSceneId, setActiveShotId, setTakeCount, shotListInputRef, shots, takeCount
+    handleImportShotList, scenes, setActiveSceneId, setActiveShotId, setTakeCount, shotListInputRef, shots, takeCount,
+    zoomImage
   } = studio;
   const count = takeCount || 1;
   const setCount = setTakeCount;
@@ -72,7 +73,7 @@ export default function ShotsWorkspace({ studio }) {
   // Up and Down walk the film; I and V jump to the image or video prompt;
   // G makes more of the image in use, Shift+G more of the video.
   useEffect(() => {
-    if (generationModal || activeOverlay) return undefined;
+    if (generationModal || activeOverlay || zoomImage) return undefined;
     const onKey = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target.closest?.('input, textarea, select, video, [contenteditable], [role="menu"], .modal-overlay')) return;
