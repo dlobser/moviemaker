@@ -11,7 +11,6 @@ import { ReferenceStrip } from '../ReferencePanel.jsx';
 import { resolveModelSettings } from '../modelSettings.js';
 import { CutStage, ShotStage } from './ShotStage.jsx';
 import { MediaRefRow, ModelOptions } from './parts.jsx';
-import { readTakeCount, writeTakeCount } from './takes.js';
 import { MEDIA_REF_KINDS } from './labels.js';
 
 const LAYOUT_KEY = 'mm.shots.layout';
@@ -29,14 +28,13 @@ const readLayout = () => {
 export default function ShotsWorkspace({ studio }) {
   const {
     activeOverlay, activeScene, activeShotId, concatenatedVideo, generationModal, handleAddShot, handleGenerateAgain,
-    handleImportShotList, scenes, setActiveSceneId, setActiveShotId, shotListInputRef, shots
+    handleImportShotList, scenes, setActiveSceneId, setActiveShotId, setTakeCount, shotListInputRef, shots, takeCount
   } = studio;
+  const count = takeCount || 1;
+  const setCount = setTakeCount;
   const shot = shots.find(entry => entry.id === activeShotId) || activeScene?.shots?.[0] || null;
   const [layout, setLayout] = useState(readLayout);
   const [tab, setTab] = useState('shot');
-  // How many takes one click makes, for both panes and the shot list.
-  const [count, setCountState] = useState(readTakeCount);
-  const setCount = (n) => { setCountState(n); writeTakeCount(n); };
   // Shots picked in the list with Ctrl or Shift, to generate for together.
   const [picked, setPicked] = useState([]);
 
@@ -74,7 +72,7 @@ export default function ShotsWorkspace({ studio }) {
   // Up and Down walk the film; I and V jump to the image or video prompt;
   // G makes more of the image in use, Shift+G more of the video.
   useEffect(() => {
-    if ((generationModal && !generationModal.inline) || activeOverlay) return undefined;
+    if (generationModal || activeOverlay) return undefined;
     const onKey = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target.closest?.('input, textarea, select, video, [contenteditable], [role="menu"], .modal-overlay')) return;

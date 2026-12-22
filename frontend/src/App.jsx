@@ -100,7 +100,7 @@ import ZoomOverlay from './workspaces/ZoomOverlay.jsx';
 import { ModelOptions } from './workspaces/parts.jsx';
 import { MEDIA_REF_KINDS } from './workspaces/labels.js';
 import { groupSignature } from './schema/groupKey.js';
-import { MAX_TAKES_AT_ONCE } from './workspaces/takes.js';
+import { MAX_TAKES_AT_ONCE, readTakeCount, writeTakeCount } from './workspaces/takes.js';
 
 // How the interface's job types map onto the job record's `kind`.
 const JOB_KIND_BY_TYPE = {
@@ -406,6 +406,10 @@ export default function App() {
 
   // --- MODALS FOR GENERATION PER SHOT ---
   const [generationModal, setGenerationModal] = useState(null);
+  // How many takes one Generate or Again makes: the panes, the shot list and
+  // the generator window share it, and this browser remembers it.
+  const [takeCount, setTakeCountState] = useState(readTakeCount);
+  const setTakeCount = (n) => { setTakeCountState(n); writeTakeCount(n); };
   // { type: 'image'|'video', shotId: string, existingPromptId: string|null }
 
   const [genModalPrompt, setGenModalPrompt] = useState('');
@@ -1570,13 +1574,13 @@ export default function App() {
   });
 
   // --- OPEN GENERATION MODALS ---
-  // `inline` draws the generator inside the shot's own pane instead of over the
-  // page: the Details of that pane's composer. It stays open after Generate.
-  const openGenerationModal = (type, shotId, existingPromptId = null, { inline = false } = {}) => {
+  // `fromShot`: opened from the shot's own pane, so its model, size and frames
+  // are the shot's, and what Generate makes shows up there as it is made.
+  const openGenerationModal = (type, shotId, existingPromptId = null, { fromShot = false } = {}) => {
     const shot = shots.find(s => s.id === shotId);
     if (!shot) return;
 
-    setGenerationModal({ type, shotId, existingPromptId, inline });
+    setGenerationModal({ type, shotId, existingPromptId, fromShot });
     setGenModalPrompt('');
     const resolved = resolveShotModelSettings(type, shot);
     const startingModel = resolved.model;
@@ -1898,17 +1902,15 @@ export default function App() {
 
   // --- BACKGROUND GENERATION SUBMISSION ---
   const handleTriggerGeneration = (count = 1) => {
-    const { type, shotId, existingPromptId, inline } = generationModal;
+    const { type, shotId, existingPromptId, fromShot } = generationModal;
     const shot = shots.find(s => s.id === shotId);
     const shotName = shot ? shot.name : 'Unknown Shot';
     const times = Math.max(1, Math.min(MAX_TAKES_AT_ONCE, Number(count) || 1));
 
-    // Drawn in the shot's pane, the generator stays put and the takes appear
-    // beneath it as they are made, so there is nothing to announce.
-    if (!inline) {
-      setGenerationModal(null);
-      showToast(`Background ${type} generation submitted for ${shotName}.`, 'info');
-    }
+    // Opened from the shot's pane, the takes appear there as they are made, so
+    // there is nothing to announce.
+    setGenerationModal(null);
+    if (!fromShot) showToast(`Background ${type} generation submitted for ${shotName}.`, 'info');
 
     for (let i = 0; i < times; i += 1) submitGenerationJob({
       type,
@@ -6185,8 +6187,8 @@ export default function App() {
     setIsCropping, setIsDraggable, setIsDraggingCrop, setLlmModel, setLlmPromptSource,
     setMediaPicker, setMediaRefDrafts, setNewProjectDraft, setPasteImport, setPipelineOpen,
     setPromptSnippets, setRefBoardPicker, setReferencePanelOpen, setScriptGenIdea, setScriptGenOpen,
-    setShowOnlyStale, setVideoModel, setView, setViewingPromptText, setZoomImage, shotListInputRef,
-    shotReferenceEntries, shotReferencePaths, shots, shotsForScope, showOnlyStale, showToast,
+    setShowOnlyStale, setTakeCount, setVideoModel, setView, setViewingPromptText, setZoomImage, shotListInputRef,
+    shotReferenceEntries, shotReferencePaths, shots, shotsForScope, showOnlyStale, showToast, takeCount,
     toggleAssetInputImage, toggleSceneReferenceEntry, toggleShotCollapse, toggleShotReferenceEntry,
     updateModalPrompt, updateScenes, videoDuration, videoGallery, videoModel, videoPostPrompt,
     videoPrePrompt, watermarkImage, watermarkInputRef, zoomImage, zoomImageUrl, zoomScale
@@ -6279,8 +6281,7 @@ export default function App() {
 
       <ShotsWorkspace studio={studio} />
 
-      {/* The pop-up form. The one drawn in a shot's pane is ShotStage's. */}
-      {generationModal && !generationModal.inline && <GenerationDialog studio={studio} />}
+      <GenerationDialog studio={studio} />
 
       <StoryboardOverlay studio={studio} />
 

@@ -3,11 +3,11 @@
 //
 // The everyday loop happens here without a dialog: write the prompt, pick how
 // many, Generate; or press Again on any earlier recipe. Details opens the full
-// generator inside this pane for references, Auto Prompt and the rest.
+// generator window for references, Auto Prompt and the rest.
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Camera, ChevronDown, ChevronUp, FileText, FolderOpen, Maximize2, Music, Pencil, Pin, RefreshCw, RotateCcw,
+  Camera, ChevronDown, ChevronUp, FileText, FolderOpen, Maximize2, Music, Pin, RefreshCw, RotateCcw,
   SlidersHorizontal, Sparkles, Trash2, X
 } from 'lucide-react';
 import { IMAGE_MODELS, VIDEO_MODELS, durationOptions, modelCapabilities, sizeOptions, snapDuration } from '../catalog.js';
@@ -15,31 +15,24 @@ import { isStatic } from '../client.js';
 import { AssetImage, AssetVideo } from '../AssetMedia.jsx';
 import { firstFrameOf } from '../project/generationPlan.js';
 import FrameRibbon from './Frames.jsx';
-import GenerationDialog from './GenerationDialog.jsx';
 import { ModelOptions } from './parts.jsx';
 import { MAX_TAKES_AT_ONCE, TAKE_COUNTS, cardOfPath, pendingJobs, recipeCards } from './takes.js';
 
 const isSet = (value) => value !== undefined && value !== null && value !== '';
-const RECIPES_SHOWN = 4;
+const RECIPES_SHOWN = 8;
 
 export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} }) {
   const {
-    dirtyMap, doc, generationModal, handleAddPathToBoard, handleCaptureVideoFrame, handleDeleteNestedOutput,
+    dirtyMap, doc, handleAddPathToBoard, handleCaptureVideoFrame, handleDeleteNestedOutput,
     handleGenerateAgain, handleGenerateFromComposer, handleImageDoubleClick, handleRunLipSync, handleUpdateShotField,
     loadingStates, openGenerationModal, openMediaPicker, resolveShotModelSettings, resolveShotPrompt,
-    setGenerationModal, setViewingPromptText, videoDuration
+    setViewingPromptText, videoDuration
   } = studio;
   const isImage = type === 'image';
   const field = isImage ? 'selectedImage' : 'selectedVideo';
   const draftField = isImage ? 'draftImagePrompt' : 'draftVideoPrompt';
   const selected = shot[field];
   const dirty = dirtyMap.get(shot.id)?.[type];
-  const detailsOpen = Boolean(generationModal?.inline && generationModal.shotId === shot.id && generationModal.type === type);
-
-  // Details belongs to this pane: leaving the shot puts it away.
-  useEffect(() => () => {
-    setGenerationModal(prev => (prev?.inline && prev.shotId === shot.id && prev.type === type ? null : prev));
-  }, [shot.id, type, setGenerationModal]);
 
   const groups = (isImage ? shot.imagePrompts : shot.videoPrompts) || [];
   const cards = recipeCards(type, groups, pendingJobs(doc.jobs, shot.id, type));
@@ -93,10 +86,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
 
       {dirty?.dirty && <div className="notice" role="status"><span>Out of date: {dirty.reasons.join('; ')}.</span></div>}
 
-      {detailsOpen
-        ? <GenerationDialog studio={studio} inline count={count} />
-        : (
-          <Composer
+      <Composer
             studio={studio}
             shot={shot}
             type={type}
@@ -105,11 +95,10 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
             text={resolveShotPrompt(shot, type)}
             onText={(value) => handleUpdateShotField(shot.id, draftField, value)}
             onGenerate={(text) => handleGenerateFromComposer(shot.id, type, text, count)}
-            onDetails={() => openGenerationModal(type, shot.id, null, { inline: true })}
+            onDetails={() => openGenerationModal(type, shot.id, null, { fromShot: true })}
             resolveShotModelSettings={resolveShotModelSettings}
             videoDuration={videoDuration}
           />
-        )}
 
       <section className="recipes" aria-label={`${type} takes`}>
         <div className="recipes-head">
@@ -117,7 +106,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
           <span className="field-note">
             {cards.length === 0
               ? 'Nothing generated yet.'
-              : `${takeCount} from ${cards.length} recipe${cards.length === 1 ? '' : 's'}. Each card is the prompt and settings its takes were made with.`}
+              : `${takeCount} from ${cards.length} recipe${cards.length === 1 ? '' : 's'}. A recipe is the prompt and settings its takes were made with.`}
           </span>
         </div>
         {shown.map(card => (
@@ -132,7 +121,7 @@ export function ShotStage({ studio, shot, type, count = 1, onCount = () => {} })
             onZoom={(take) => isImage && handleImageDoubleClick(take.path, take.name)}
             onDelete={(take) => handleDeleteNestedOutput(shot.id, type, card.group.id, take.id)}
             onAgain={() => handleGenerateAgain(shot.id, type, card.group.id, count)}
-            onEdit={() => openGenerationModal(type, shot.id, card.group.id, { inline: true })}
+            onUseSettings={() => openGenerationModal(type, shot.id, card.group.id, { fromShot: true })}
             onViewPrompt={() => setViewingPromptText({ prompt: card.group.prompt, type: isImage ? 'Image' : 'Video', model: card.group.model || 'Default', resolution: card.group.resolution || 'Default' })}
           />
         ))}
@@ -246,8 +235,12 @@ function Composer({ studio, shot, type, count, onCount, text, onText, onGenerate
   );
 }
 
-/** One recipe: its prompt and settings, then every take it made. */
-function RecipeCard({ card, type, current, selected, count, onPick, onZoom, onDelete, onAgain, onEdit, onViewPrompt }) {
+/**
+ * One recipe, rolled up: a row of its takes with Again beside them. The gear
+ * opens what made them (the prompt, model, size and inputs) and the bigger
+ * takes, with the way to start a new recipe from this one.
+ */
+function RecipeCard({ card, type, current, selected, count, onPick, onZoom, onDelete, onAgain, onUseSettings, onViewPrompt }) {
   const isImage = type === 'image';
   const { group } = card;
   const [open, setOpen] = useState(false);
@@ -260,42 +253,65 @@ function RecipeCard({ card, type, current, selected, count, onPick, onZoom, onDe
     group.attachTaggedImages === false && 'tag images off',
     typeof group.promptOverride === 'string' && 'sent text edited by hand'
   ].filter(Boolean) : [];
+  const made = card.takes.length;
+  const making = card.pending.length;
+  const label = [
+    card.number ? `Recipe ${card.number}` : 'New recipe',
+    made > 0 && `${made} take${made === 1 ? '' : 's'}`,
+    making > 0 && `making ${making}`
+  ].filter(Boolean).join(' · ');
 
   return (
-    <article className={`recipe ${current ? 'current' : ''}`}>
-      <div className="recipe-head">
-        <button type="button" className={`recipe-prompt ${open ? 'open' : ''}`} onClick={() => setOpen(value => !value)} title={open ? 'Show less' : 'Show the whole prompt'}>
-          {text || <em>No prompt</em>}
-        </button>
-        <div className="recipe-meta">
-          {card.number && <span>Recipe {card.number}</span>}
-          {model && <span>{modelCapabilities(type, model).label}</span>}
-          {group?.resolution && <span>{group.resolution}</span>}
-          {!isImage && group?.duration && <span>{group.duration}s</span>}
-          {flags.map(flag => <span key={flag} className="recipe-flag">{flag}</span>)}
-          {inputs.length > 0 && (
-            <span className="recipe-inputs" title={`${inputs.length} image${inputs.length === 1 ? '' : 's'} chosen by hand${!isImage ? ' (the first frame first)' : ''}`}>
-              {inputs.slice(0, 4).map(path => <AssetImage key={path} path={path} alt="" />)}
-              {group?.lastFramePath && <><span aria-hidden="true">→</span><AssetImage path={group.lastFramePath} alt="Last frame" /></>}
-            </span>
-          )}
-        </div>
+    <article className={`recipe ${open ? 'open' : 'rolled'} ${current ? 'current' : ''}`}>
+      <div className="recipe-bar">
+        <span className="recipe-label" title={text}>{label}{current && <em> · in use</em>}</span>
         {group && (
-          <div className="recipe-actions">
-            <button type="button" className="btn btn-secondary" onClick={onAgain} title={`Make ${count} more with exactly this prompt and these settings`}>
-              <RotateCcw size={16} /> Again{count > 1 ? ` ×${count}` : ''}
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={onEdit} title="Load this recipe into Details to change it. Generating makes a new recipe."><Pencil size={15} /> Edit</button>
-            <button type="button" className="btn btn-quiet" onClick={onViewPrompt} title="The full text that was sent"><FileText size={15} /> Sent text</button>
-          </div>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={onAgain} title={`Make ${count} more with exactly this prompt and these settings`}>
+            <RotateCcw size={15} /> Again{count > 1 ? ` ×${count}` : ''}
+          </button>
         )}
+        <button
+          type="button"
+          className="btn btn-quiet btn-compact recipe-toggle"
+          aria-expanded={open}
+          title={open ? 'Hide the settings' : 'The prompt, model and inputs these takes were made with'}
+          onClick={() => setOpen(value => !value)}
+        >
+          Settings {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
       </div>
 
-      <div className="takes-strip">
+      {open && (
+        <div className="recipe-settings">
+          <p className="recipe-prompt">{text || <em>No prompt</em>}</p>
+          <div className="recipe-meta">
+            {model && <span>{modelCapabilities(type, model).label}</span>}
+            {group?.resolution && <span>{group.resolution}</span>}
+            {!isImage && group?.duration && <span>{group.duration}s</span>}
+            {flags.map(flag => <span key={flag} className="recipe-flag">{flag}</span>)}
+            {inputs.length > 0 && (
+              <span className="recipe-inputs" title={`${inputs.length} image${inputs.length === 1 ? '' : 's'} chosen by hand${!isImage ? ' (the first frame first)' : ''}`}>
+                {inputs.slice(0, 4).map(path => <AssetImage key={path} path={path} alt="" />)}
+                {group?.lastFramePath && <><span aria-hidden="true">→</span><AssetImage path={group.lastFramePath} alt="Last frame" /></>}
+              </span>
+            )}
+          </div>
+          {group && (
+            <div className="recipe-actions">
+              <button type="button" className="btn btn-secondary" onClick={onUseSettings} title="Opens the generator with this prompt and these settings, to change and generate from. This card stays as it is; what you make gets a card of its own.">
+                <SlidersHorizontal size={15} /> Use these settings
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={onViewPrompt} title="The full text that went to the model, pre- and post-prompt included"><FileText size={15} /> Text sent</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={open ? 'takes-strip' : 'takes-row'}>
         {card.pending.map(job => (
-          <div key={job.id} className="take take-pending" role="status" title={`Waiting for ${modelCapabilities(type, job.request?.model || model).label}`}>
+          <div key={job.id} className="take take-pending" role="status" title={`${job.status === 'queued' ? 'Queued' : 'Making'}: ${modelCapabilities(type, job.request?.model || model).label}`}>
             <span className="take-pending-box"><RefreshCw className="spinning" size={18} /></span>
-            <span className="take-name">{job.status === 'queued' ? 'Queued' : 'Making…'}</span>
+            {open && <span className="take-name">{job.status === 'queued' ? 'Queued' : 'Making…'}</span>}
           </div>
         ))}
         {card.takes.map(take => (
@@ -309,7 +325,7 @@ function RecipeCard({ card, type, current, selected, count, onPick, onZoom, onDe
               onDoubleClick={() => onZoom(take)}
             >
               {isImage ? <AssetImage path={take.path} alt="" /> : <AssetVideo path={take.path} muted preload="metadata" />}
-              <span className="take-name">{take.path === selected ? 'In use' : take.name || 'Take'}</span>
+              {open && <span className="take-name">{take.path === selected ? 'In use' : take.name || 'Take'}</span>}
             </button>
             <button type="button" className="take-delete" aria-label={`Delete ${take.name || 'take'}`} title="Delete this take" onClick={() => onDelete(take)}>
               <Trash2 size={14} />

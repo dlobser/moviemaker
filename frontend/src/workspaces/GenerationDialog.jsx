@@ -17,6 +17,7 @@ import FrameRibbon from './Frames.jsx';
 import { preflight } from '../project/generationPlan.js';
 import { ModelOptions, ModelPill, SentMediaPanel } from './parts.jsx';
 import { MEDIA_REF_KINDS } from './labels.js';
+import { TAKE_COUNTS } from './takes.js';
 
 /**
  * The Generate dialog for one shot: the prompt field with its tags and snippets, the
@@ -27,13 +28,12 @@ import { MEDIA_REF_KINDS } from './labels.js';
  * this part of the interface reads. The markup moved here from App.jsx unchanged.
  */
 /**
- * With `inline`, the same form is drawn inside the shot's pane rather than over
- * the page: no window, no Cancel, and it stays open after Generate. Its model,
- * size, frames and length are then the shot's own, so they are written to the
- * shot as they change, the same fields the pane's composer shows. `count` is how
- * many takes its Generate asks for.
+ * Opened from a shot's pane (Details, or a recipe's Use these settings) the
+ * window is `fromShot`: its model, size, frames and length are then the shot's
+ * own, written to the shot as they change, the same fields the pane's composer
+ * shows. Generate makes as many takes as the shared take count says.
  */
-export default function GenerationDialog({ studio, inline = false, count = 1 }) {
+export default function GenerationDialog({ studio }) {
   const {
     appendAssetTagToModalPrompt, appendSnippetToModalPrompt, assetLibrary, buildPrompt, doc,
     generationModal, genModalAttachTags, genModalAutoBare, genModalAutoContext,
@@ -48,8 +48,9 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
     setGenModalAutoOpen, setGenModalDecorations, setGenModalDuration, setGenModalEffectiveOpen,
     setGenModalExcludedImages, setGenModalInputImages, setGenModalLastFrame, setGenModalModel, setGenModalOverride,
     setGenModalRes, setGenModalUsePost, setGenModalUsePre, setImageModel, setVideoModel, shots,
-    showToast, updateModalPrompt, videoPostPrompt, videoPrePrompt
+    setTakeCount, showToast, takeCount, updateModalPrompt, videoPostPrompt, videoPrePrompt
   } = studio;
+  const count = takeCount || 1;
 
   return (
     <>
@@ -89,9 +90,9 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
         // A model with one image slot starts from that image, so it gets the
         // ribbon as well as the grid. One that reads references as a pile gets
         // the grid alone, unless a last frame is set and has to be answered for.
-        // Inline, the pane's own frame band is hidden while this is open, so
-        // this one is always there.
-        const startsFromFrame = isVideo && (inline || caps.maxRefImages === 1 || caps.lastFrame !== 'none' || Boolean(genModalLastFrame));
+        // From a shot, the band is always there, as it is in the shot's pane.
+        const ownShot = Boolean(generationModal.fromShot);
+        const startsFromFrame = isVideo && (ownShot || caps.maxRefImages === 1 || caps.lastFrame !== 'none' || Boolean(genModalLastFrame));
         const shotId = generationModal.shotId;
         const modelField = isVideo ? 'videoModel' : 'imageModel';
         const sizeField = isVideo ? 'videoResolution' : 'imageResolution';
@@ -122,7 +123,12 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
         });
 
         const body = (
-            <div className={inline ? 'generator-body' : 'modal-body'}>
+            <div className="modal-body">
+              {editingRecipe && (
+                <div className="generator-editing" role="status">
+                  <span>These are an earlier recipe's settings. Change what you like and generate: the takes get a card of their own, and the earlier one stays as it is.</span>
+                </div>
+              )}
               {startsFromFrame && (
                 <FrameRibbon
                   studio={studio}
@@ -132,14 +138,14 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
                   last={genModalLastFrame}
                   ownFirst={Boolean(genModalInputImages[0])}
                   onChange={(which, path) => {
-                    if (inline) handleUpdateShotField(shotId, which, path);
+                    if (ownShot) handleUpdateShotField(shotId, which, path);
                     if (which === 'lastFrame') { setGenModalLastFrame(path); return; }
                     setGenModalExcludedImages(prev => prev.filter(entry => entry !== path));
                     setGenModalInputImages(path ? [path] : []);
                   }}
                 >
                   <label className="length-field">
-                    <select className="select-field" aria-label="Length" value={genModalDuration} onChange={(e) => { setGenModalDuration(e.target.value); if (inline) handleUpdateShotField(shotId, 'videoDuration', e.target.value); }}>
+                    <select className="select-field" aria-label="Length" value={genModalDuration} onChange={(e) => { setGenModalDuration(e.target.value); if (ownShot) handleUpdateShotField(shotId, 'videoDuration', e.target.value); }}>
                       {durationOptions(genModalModel, genModalDuration).map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                     </select>
                   </label>
@@ -513,7 +519,7 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
                       }
                       const nextModel = e.target.value;
                       setGenModalModel(nextModel);
-                      if (inline) handleUpdateShotField(shotId, modelField, nextModel);
+                      if (ownShot) handleUpdateShotField(shotId, modelField, nextModel);
                       else if (generationModal.type === 'image') setImageModel(nextModel);
                       else setVideoModel(nextModel);
                       if (isVideo) {
@@ -535,7 +541,7 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
                   <select
                     className="select-field"
                     value={genModalRes}
-                    onChange={(e) => { setGenModalRes(e.target.value); if (inline) handleUpdateShotField(shotId, sizeField, e.target.value); }}
+                    onChange={(e) => { setGenModalRes(e.target.value); if (ownShot) handleUpdateShotField(shotId, sizeField, e.target.value); }}
                   >
                     {sizeOptions(generationModal.type, genModalModel, genModalRes).map(opt => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -551,7 +557,7 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
                     value={genModalModel}
                     onChange={(next) => {
                       setGenModalModel(next);
-                      if (inline) handleUpdateShotField(shotId, modelField, next);
+                      if (ownShot) handleUpdateShotField(shotId, modelField, next);
                       else if (generationModal.type === 'image') setImageModel(next);
                       else setVideoModel(next);
                     }}
@@ -717,27 +723,6 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
 
         const generateLabel = `Generate ${count > 1 ? `${count} ${generationModal.type}s` : generationModal.type}`;
 
-        if (inline) {
-          return (
-            <section className="generator-inline" aria-label={`${generationModal.type} details`}>
-              {editingRecipe && (
-                <div className="generator-editing" role="status">
-                  <span>Editing a copy of an earlier recipe. Generate makes a new recipe; the old one is unchanged.</span>
-                  <button type="button" className="btn btn-quiet" onClick={() => setGenerationModal(null)}>Done</button>
-                </div>
-              )}
-              {body}
-              <div className="generator-foot">
-                {refusal && <span className="modal-refusal" role="status">{refusal}</span>}
-                <button type="button" className="btn btn-quiet" onClick={() => setGenerationModal(null)}>Hide details</button>
-                <button type="button" className="btn btn-primary" disabled={Boolean(refusal) || !genModalModel} onClick={() => handleTriggerGeneration(count)}>
-                  <Sparkles size={16} /> {generateLabel}
-                </button>
-              </div>
-            </section>
-          );
-        }
-
         return (
         <div className="modal-overlay">
           <div className="modal-window generate-window">
@@ -762,8 +747,14 @@ export default function GenerationDialog({ studio, inline = false, count = 1 }) 
 
             <div className="modal-footer">
               {refusal && <span className="modal-refusal" role="status">{refusal}</span>}
+              <label className="modal-takes" title="How many takes Generate makes. The shot's panes use the same number.">
+                <span>Takes</span>
+                <select className="select-field" value={count} onChange={(e) => setTakeCount(Number(e.target.value))}>
+                  {TAKE_COUNTS.map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
               <button className="btn btn-secondary" onClick={() => setGenerationModal(null)}>Cancel</button>
-              <button className="btn btn-primary" disabled={Boolean(refusal) || !genModalModel} onClick={() => handleTriggerGeneration(1)}>
+              <button className="btn btn-primary" disabled={Boolean(refusal) || !genModalModel} onClick={() => handleTriggerGeneration(count)}>
                 <Sparkles size={16} /> {generateLabel}
               </button>
             </div>
