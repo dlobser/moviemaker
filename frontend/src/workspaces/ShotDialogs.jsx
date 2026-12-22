@@ -37,7 +37,7 @@ export default function ShotDialogs({ studio }) {
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Zap size={20} /> Batch Generate {batchDialog.type === 'image' ? 'Images' : 'Videos'}
                 </h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setBatchDialog(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setBatchDialog(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -56,7 +56,7 @@ export default function ShotDialogs({ studio }) {
                     <input type="checkbox" checked={batchOnlyMissing} disabled={batchOnlyDirty} onChange={(e) => setBatchOnlyMissing(e.target.checked)} />
                     Skip shots that already have output
                   </label>
-                  <span className="input-help" style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                  <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     Leave this on for the first sweep, turn it off to re-roll everything.
                   </span>
                 </div>
@@ -66,7 +66,7 @@ export default function ShotDialogs({ studio }) {
                     <input type="checkbox" checked={batchOnlyDirty} onChange={(e) => setBatchOnlyDirty(e.target.checked)} />
                     Only stale shots
                   </label>
-                  <span className="input-help" style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                  <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     Shots whose tagged assets changed since their selected {batchDialog.type} was made.
                     Regenerates from the original recipe with the fresh asset material.
                   </span>
@@ -77,26 +77,26 @@ export default function ShotDialogs({ studio }) {
                   <select className="select-field" value={batchConcurrency} onChange={(e) => setBatchConcurrency(Number(e.target.value))}>
                     {[1, 2, 3, 5, 8].map(n => <option key={n} value={n}>{n}</option>)}
                   </select>
-                  <span className="input-help" style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                  <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     Higher is faster but more likely to hit provider rate limits.
                   </span>
                 </div>
 
-                <div className="glass-panel" style={{ padding: '14px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="glass-panel" style={{ padding: '14px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>
                     {candidates.length} shot{candidates.length === 1 ? '' : 's'} will be generated
                   </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                     Model: <strong>{model?.label || (batchDialog.type === 'image' ? imageModel : videoModel)}</strong>
                     {model && priceLabel(model, batchDialog.type === 'image' ? 'img' : 'video') ? ` — ${priceLabel(model, batchDialog.type === 'image' ? 'img' : 'video')}` : ''}
                   </div>
                   {unitPrice !== null && (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                       Estimated cost: <strong>${(unitPrice * candidates.length).toFixed(3)}</strong> (before any per-shot model overrides)
                     </div>
                   )}
                   {noPrompt > 0 && (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <AlertTriangle size={12} /> {noPrompt} shot{noPrompt === 1 ? '' : 's'} skipped — no prompt or description to work from.
                     </div>
                   )}
@@ -116,7 +116,7 @@ export default function ShotDialogs({ studio }) {
                       : 0;
                     return (
                       <>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                           Reference images: <strong style={{ color: 'var(--text-muted)' }}>
                             {batchDialog.type === 'video'
                               ? "each shot's own selected image"
@@ -126,12 +126,12 @@ export default function ShotDialogs({ studio }) {
                           {' '}Change this in Settings.
                         </div>
                         {withoutRefs > 0 && batchDialog.type === 'image' && (
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                          <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                             {withoutRefs} shot{withoutRefs === 1 ? '' : 's'} will run from the prompt alone — no references assigned or all held back.
                           </div>
                         )}
                         {withoutStill > 0 && (
-                          <div style={{ fontSize: '0.78rem', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                          <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
                             <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                             <span>{withoutStill} shot{withoutStill === 1 ? ' has' : 's have'} no selected image — those run as text-to-video.</span>
                           </div>
@@ -160,7 +160,7 @@ export default function ShotDialogs({ studio }) {
           <MediaPickerDialog
             kind={mediaPicker.kind}
             shotName={shot?.name || ''}
-            currentPath={mediaPicker.kind === 'video' ? shot?.selectedVideo : shot?.selectedImage}
+            currentPath={mediaPicker.current || (mediaPicker.onPick ? null : shot?.[mediaPicker.field || (mediaPicker.kind === 'video' ? 'selectedVideo' : 'selectedImage')])}
             groups={collectShotMedia({
               kind: mediaPicker.kind,
               shot,

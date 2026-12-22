@@ -67,7 +67,7 @@ if errorlevel 1 (
 
 REM --- dependencies ---------------------------------------------------------
 
-if not exist "node_modules\" (
+if not exist "node_modules\@modelcontextprotocol\sdk\" (
   echo   Installing backend dependencies, this only happens once...
   call npm install
   if errorlevel 1 goto :installfailed
@@ -76,7 +76,7 @@ if not exist "node_modules\" (
 REM The binding check is not redundant with the node_modules check: an install
 REM done on too-old a Node leaves node_modules in place but without rolldown's
 REM native binding, so "already installed" would otherwise stick forever.
-if not exist "frontend\node_modules\" (
+if not exist "frontend\node_modules\@fontsource-variable\jost\" (
   echo   Installing frontend dependencies, this only happens once...
   call npm --prefix frontend install
   if errorlevel 1 goto :installfailed

@@ -171,7 +171,7 @@ export function isManagedPath(filePath) {
 // render pipeline resolves by path, it belongs to no shot or asset, and moving
 // it would be churn for its own sake.
 
-const SHOT_MEDIA_FIELDS = ['selectedImage', 'selectedVideo', 'lipSyncAudio'];
+const SHOT_MEDIA_FIELDS = ['selectedImage', 'selectedVideo', 'lipSyncAudio', 'firstFrame', 'lastFrame'];
 
 /** Every path a shot points at, in a stable order: outputs first, then picks. */
 function shotPaths(shot) {
@@ -293,7 +293,9 @@ export function asLayoutProject(project = {}) {
       selectedVideo: pathOf(takes[shot.selection?.video]?.mediaId),
       lipSyncAudio: pathOf(shot.lipSyncAudio),
       audioRefs: (shot.audioRefs || []).map(pathOf).filter(Boolean),
-      videoRefs: (shot.videoRefs || []).map(pathOf).filter(Boolean)
+      videoRefs: (shot.videoRefs || []).map(pathOf).filter(Boolean),
+      firstFrame: pathOf(shot.firstFrame),
+      lastFrame: pathOf(shot.lastFrame)
     }))
   }));
 

@@ -43,22 +43,22 @@ export default function ZoomOverlay({ studio }) {
               {isCropping ? (
                 <div className="zoom-controls" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   {/* Presets */}
-                  <button className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => { setCropAspectWidth(16); setCropAspectHeight(9); }}>
+                  <button className="btn btn-secondary" style={{ fontSize: '13px' }} onClick={() => { setCropAspectWidth(16); setCropAspectHeight(9); }}>
                     16:9 Preset
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => { setCropAspectWidth(9); setCropAspectHeight(16); }}>
+                  <button className="btn btn-secondary" style={{ fontSize: '13px' }} onClick={() => { setCropAspectWidth(9); setCropAspectHeight(16); }}>
                     9:16 Preset
                   </button>
 
                   {/* Aspect Float Inputs */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'rgba(255,255,255,0.05)', padding: '4px 8px', borderRadius: '4px' }}>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Aspect:</span>
+                    <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Aspect:</span>
                     <input
                       type="number"
                       step="any"
                       value={cropAspectWidth}
                       onChange={(e) => setCropAspectWidth(parseFloat(e.target.value) || 1)}
-                      style={{ width: '55px', padding: '2px 4px', fontSize: '0.8rem', background: '#000', border: '1px solid var(--border-light)', color: '#fff', borderRadius: '4px', textAlign: 'center' }}
+                      style={{ width: '55px', padding: '2px 4px', fontSize: '13px', background: '#000', border: '1px solid var(--border-light)', color: '#fff', borderRadius: '4px', textAlign: 'center' }}
                     />
                     <span style={{ color: 'var(--text-dim)' }}>:</span>
                     <input
@@ -66,13 +66,13 @@ export default function ZoomOverlay({ studio }) {
                       step="any"
                       value={cropAspectHeight}
                       onChange={(e) => setCropAspectHeight(parseFloat(e.target.value) || 1)}
-                      style={{ width: '55px', padding: '2px 4px', fontSize: '0.8rem', background: '#000', border: '1px solid var(--border-light)', color: '#fff', borderRadius: '4px', textAlign: 'center' }}
+                      style={{ width: '55px', padding: '2px 4px', fontSize: '13px', background: '#000', border: '1px solid var(--border-light)', color: '#fff', borderRadius: '4px', textAlign: 'center' }}
                     />
                   </div>
 
                   {/* Size Slider */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.05)', padding: '4px 8px', borderRadius: '4px' }}>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Crop Scale:</span>
+                    <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Crop Scale:</span>
                     <input
                       type="range"
                       min="10"
@@ -81,13 +81,13 @@ export default function ZoomOverlay({ studio }) {
                       onChange={(e) => setCropWidthPercent(parseInt(e.target.value) || 50)}
                       style={{ width: '90px', cursor: 'pointer' }}
                     />
-                    <span style={{ fontSize: '0.78rem', color: '#fff', minWidth: '32px', textAlign: 'right' }}>{cropWidthPercent}%</span>
+                    <span style={{ fontSize: '13px', color: '#fff', minWidth: '32px', textAlign: 'right' }}>{cropWidthPercent}%</span>
                   </div>
 
-                  <button className="btn btn-primary" style={{ padding: '6px 12px' }} onClick={handleExecuteCrop}>
+                  <button className="btn btn-primary" style={{ }} onClick={handleExecuteCrop}>
                     Save Crop
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: '6px 12px' }} onClick={() => setIsCropping(false)}>
+                  <button className="btn btn-secondary" style={{ }} onClick={() => setIsCropping(false)}>
                     Cancel
                   </button>
                 </div>
@@ -104,10 +104,10 @@ export default function ZoomOverlay({ studio }) {
                   >
                     Crop Image...
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: '6px' }} onClick={() => handleZoom('in')}>
+                  <button className="btn btn-secondary" style={{ }} onClick={() => handleZoom('in')}>
                     <Maximize2 size={16} /> Zoom In
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: '6px' }} onClick={() => handleZoom('out')}>
+                  <button className="btn btn-secondary" style={{ }} onClick={() => handleZoom('out')}>
                     <Minimize2 size={16} /> Zoom Out
                   </button>
                   <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '0 8px' }}>
@@ -116,7 +116,7 @@ export default function ZoomOverlay({ studio }) {
                   <button className="btn btn-accent" onClick={() => handleRevealInExplorer(zoomImage.path)}>
                     <FolderOpen size={14} /> Show in File Explorer
                   </button>
-                  <button className="btn btn-danger" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => {
+                  <button className="btn btn-danger" style={{ borderRadius: '50%' }} onClick={() => {
                     setZoomImage(null);
                     setIsCropping(false);
                   }}>

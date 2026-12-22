@@ -32,7 +32,7 @@ export default function GalleryWorkspace({ studio }) {
                     <Upload size={14} /> Upload Custom Image
                     <input type="file" accept="image/*" onChange={(e) => handleGalleryImageUpload(e, 'gallery')} style={{ display: 'none' }} />
                   </label>
-                  <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+                  <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                     <X size={16} />
                   </button>
                 </div>
@@ -49,7 +49,7 @@ export default function GalleryWorkspace({ studio }) {
                         <input
                           type="text"
                           className="input-field"
-                          style={{ padding: '2px 4px', fontSize: '0.8rem', background: 'none', border: 'none' }}
+                          style={{ padding: '2px 4px', fontSize: '13px', background: 'none', border: 'none' }}
                           value={img.name}
                           onChange={(e) => handleRenameAsset('images', img.id, e.target.value)}
                         />
@@ -58,7 +58,7 @@ export default function GalleryWorkspace({ studio }) {
                           <div style={{ display: 'flex', gap: '4px', width: '100%', alignItems: 'center' }}>
                             <select
                               className="select-field"
-                              style={{ padding: '2px 4px', fontSize: '0.75rem', flex: 1, height: '24px' }}
+                              style={{ padding: '2px 4px', fontSize: '13px', flex: 1, height: '24px' }}
                               defaultValue={activeShotId || (shots[0] && shots[0].id) || ''}
                               id={`apply-shot-image-${img.id}`}
                             >
@@ -68,7 +68,7 @@ export default function GalleryWorkspace({ studio }) {
                             </select>
                             <button
                               className="btn btn-primary"
-                              style={{ fontSize: '0.75rem', padding: '2px 8px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                              style={{ fontSize: '13px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                               onClick={() => {
                                 const targetShotId = document.getElementById(`apply-shot-image-${img.id}`).value;
                                 if (targetShotId) {
@@ -83,14 +83,14 @@ export default function GalleryWorkspace({ studio }) {
                           </div>
                           <button
                             className="btn btn-secondary"
-                            style={{ padding: '4px', width: '100%', fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                            style={{ width: '100%', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                             onClick={() => handleAddPathToBoard(img.path, img.name)}
                           >
                             + Add to ref board
                           </button>
                           <button
                             className="btn btn-danger"
-                            style={{ padding: '4px', width: '100%', fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                            style={{ width: '100%', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                             onClick={() => handleDeleteAsset('images', img.id)}
                           >
                             <Trash2 size={12} /> Delete
@@ -124,7 +124,7 @@ export default function GalleryWorkspace({ studio }) {
                     <Upload size={14} /> Upload Custom Video
                     <input type="file" accept="video/*" onChange={handleGalleryVideoUpload} style={{ display: 'none' }} />
                   </label>
-                  <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+                  <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                     <X size={16} />
                   </button>
                 </div>
@@ -141,7 +141,7 @@ export default function GalleryWorkspace({ studio }) {
                       <input
                         type="text"
                         className="input-field"
-                        style={{ padding: '2px 4px', fontSize: '0.8rem', background: 'none', border: 'none' }}
+                        style={{ padding: '2px 4px', fontSize: '13px', background: 'none', border: 'none' }}
                         value={vid.name}
                         onChange={(e) => handleRenameAsset('videos', vid.id, e.target.value)}
                       />
@@ -150,7 +150,7 @@ export default function GalleryWorkspace({ studio }) {
                         <div style={{ display: 'flex', gap: '4px', width: '100%', alignItems: 'center' }}>
                           <select
                             className="select-field"
-                            style={{ padding: '2px 4px', fontSize: '0.75rem', flex: 1, height: '24px' }}
+                            style={{ padding: '2px 4px', fontSize: '13px', flex: 1, height: '24px' }}
                             defaultValue={activeShotId || (shots[0] && shots[0].id) || ''}
                             id={`apply-shot-video-${vid.id}`}
                           >
@@ -160,7 +160,7 @@ export default function GalleryWorkspace({ studio }) {
                           </select>
                           <button
                             className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '2px 8px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            style={{ fontSize: '13px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                             onClick={() => {
                               const targetShotId = document.getElementById(`apply-shot-video-${vid.id}`).value;
                               if (targetShotId) {
@@ -175,7 +175,7 @@ export default function GalleryWorkspace({ studio }) {
                         </div>
                         <button
                           className="btn btn-danger"
-                          style={{ padding: '4px', width: '100%', fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                          style={{ width: '100%', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                           onClick={() => handleDeleteAsset('videos', vid.id)}
                         >
                           <Trash2 size={12} /> Delete

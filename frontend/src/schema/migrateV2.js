@@ -247,6 +247,8 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
       indexPath(shot.lipSyncAudio, { kind: 'audio' });
       list(shot.audioRefs).forEach(ref => indexPath(ref, { kind: 'audio' }));
       list(shot.videoRefs).forEach(ref => indexPath(ref, { kind: 'video' }));
+      indexPath(shot.firstFrame, { kind: 'image' });
+      indexPath(shot.lastFrame, { kind: 'image' });
     });
   });
   list(raw.imageGallery).forEach(entry => indexPath(entry?.path, { kind: 'image', name: entry?.name, priority: 2, createdAt: entry?.createdAt }));
@@ -764,6 +766,8 @@ export function migrateProjectV2(input, { now = () => Date.now(), random = Math.
           lipSyncAudio: uploadedRef(shot.lipSyncAudio, 'audio'),
           audioRefs: list(shot.audioRefs).map(ref => uploadedRef(ref, 'audio')).filter(Boolean),
           videoRefs: list(shot.videoRefs).map(ref => uploadedRef(ref, 'video')).filter(Boolean),
+          firstFrame: uploadedRef(shot.firstFrame, 'image'),
+          lastFrame: uploadedRef(shot.lastFrame, 'image'),
           assetLooks: {}
         };
       })

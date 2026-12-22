@@ -27,11 +27,11 @@ export default function StoryboardOverlay({ studio }) {
               <div className="modal-header">
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LayoutGrid size={20} /> Storyboard
-                  <span style={{ fontSize: '0.8rem', fontWeight: 'normal', color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 'normal', color: 'var(--text-dim)' }}>
                     {withImage} / {totalShots} shots have an image
                   </span>
                 </h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -45,7 +45,7 @@ export default function StoryboardOverlay({ studio }) {
                     }}>
                       <Film size={15} />
                       Scene {sceneIndex + 1}: {scene.name}
-                      <span style={{ fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '0.8rem' }}>
+                      <span style={{ fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '13px' }}>
                         {(scene.shots || []).length} shot{(scene.shots || []).length === 1 ? '' : 's'}
                       </span>
                     </h3>
@@ -80,11 +80,11 @@ export default function StoryboardOverlay({ studio }) {
                                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               />
                             ) : (
-                              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', fontSize: '0.72rem', textAlign: 'center', padding: '8px' }}>
+                              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', fontSize: '13px', textAlign: 'center', padding: '8px' }}>
                                 No image yet
                               </div>
                             )}
-                            <span style={{ position: 'absolute', top: '4px', left: '4px', fontSize: '0.62rem', fontWeight: 'bold', background: 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '1px 5px' }}>
+                            <span style={{ position: 'absolute', top: '4px', left: '4px', fontSize: '13px', fontWeight: 'bold', background: 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '1px 5px' }}>
                               {sceneIndex + 1}.{shotIndex + 1}
                             </span>
                             {shot.selectedVideo && (
@@ -94,17 +94,17 @@ export default function StoryboardOverlay({ studio }) {
                             )}
                           </HoverPreview>
                           <div style={{ padding: '7px 8px' }}>
-                            <div style={{ fontSize: '0.76rem', fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: '13px', fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {shot.name || `Shot ${shotIndex + 1}`}
                             </div>
-                            <div style={{ fontSize: '0.68rem', color: 'var(--text-dim)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                            <div style={{ fontSize: '13px', color: 'var(--text-dim)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                               {shot.description || shot.setup || ''}
                             </div>
                           </div>
                         </div>
                       ))}
                       {(scene.shots || []).length === 0 && (
-                        <span style={{ color: 'var(--text-dim)', fontSize: '0.8rem' }}>No shots in this scene.</span>
+                        <span style={{ color: 'var(--text-dim)', fontSize: '13px' }}>No shots in this scene.</span>
                       )}
                     </div>
                   </div>

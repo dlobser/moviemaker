@@ -43,7 +43,7 @@ export default function ImportDialogs({ studio }) {
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <FileText size={20} /> Idea → Script
                 </h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setScriptGenOpen(false)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setScriptGenOpen(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -51,7 +51,7 @@ export default function ImportDialogs({ studio }) {
                 <div className="form-group">
                   <label className="form-label">
                     Idea, logline, treatment or full script
-                    <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '0.75rem' }}>
+                    <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '13px' }}>
                       the LLM writes the scenes, shots and assets; nothing is applied until you review it
                     </span>
                   </label>
@@ -105,13 +105,13 @@ export default function ImportDialogs({ studio }) {
                     <strong style={{ fontSize: '0.9rem' }}>
                       Parsed: {previewCounts.scenes} scene{previewCounts.scenes === 1 ? '' : 's'} · {previewCounts.shots} shot{previewCounts.shots === 1 ? '' : 's'} · {previewCounts.assets} asset{previewCounts.assets === 1 ? '' : 's'}
                     </strong>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                       {newTags.length > 0
                         ? <>New tags: &lt;{newTags.join('>, <')}&gt;{scriptGenPreview.assets.length > newTags.length ? ` — ${scriptGenPreview.assets.length - newTags.length} reuse existing assets` : ''}</>
                         : 'All tags reuse existing assets.'}
                     </span>
                     {scriptGenPreview.warnings.length > 0 && (
-                      <span style={{ fontSize: '0.78rem', color: 'var(--warning, #f59e0b)' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--warning, #f59e0b)' }}>
                         ⚠ {scriptGenPreview.warnings.join(' · ')}
                       </span>
                     )}
@@ -160,13 +160,13 @@ export default function ImportDialogs({ studio }) {
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ClipboardPaste size={20} /> Paste Shot List
                 </h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setPasteImport(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setPasteImport(null)}>
                   <X size={16} />
                 </button>
               </div>
 
               <div className="modal-body">
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.6 }}>
+                <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.6 }}>
                   Paste the JSON an LLM gave you. A <code>```json</code> fence or a sentence either side of it is
                   fine — the document is found and read out of whatever you paste.
                 </p>
@@ -175,7 +175,7 @@ export default function ImportDialogs({ studio }) {
                   <textarea
                     autoFocus
                     className="input-field"
-                    style={{ fontFamily: 'monospace', fontSize: '0.72rem', minHeight: '280px', width: '100%' }}
+                    style={{ fontFamily: 'monospace', fontSize: '13px', minHeight: '280px', width: '100%' }}
                     placeholder={'{\n  "schemaVersion": 1,\n  "project": { … },\n  "assets": [ … ],\n  "scenes": [ … ]\n}'}
                     value={pasteImport.text}
                     onChange={(e) => setPasteImport({ ...pasteImport, text: e.target.value })}
@@ -197,25 +197,25 @@ export default function ImportDialogs({ studio }) {
                 {problem && (
                   <div className="glass-panel" style={{ padding: '12px', background: 'rgba(244,63,94,0.07)', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                     <AlertTriangle size={14} style={{ marginTop: '2px', flexShrink: 0, color: 'var(--accent)' }} />
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{problem}</span>
+                    <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{problem}</span>
                   </div>
                 )}
 
                 {preview && (
-                  <div className="glass-panel" style={{ padding: '14px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div className="glass-panel" style={{ padding: '14px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <div style={{ fontSize: '0.9rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Check size={14} color="var(--success)" />
                       {preview.scenes} scene{preview.scenes === 1 ? '' : 's'}, {preview.shots} shot{preview.shots === 1 ? '' : 's'},
                       {' '}{preview.assets} asset{preview.assets === 1 ? '' : 's'}
                       {preview.snippets > 0 ? `, ${preview.snippets} snippet${preview.snippets === 1 ? '' : 's'}` : ''}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                       {pasteImport.mode === 'replace'
                         ? `Replaces the ${scenes.length} scene${scenes.length === 1 ? '' : 's'} currently in this project.`
                         : `Added after the ${scenes.length} scene${scenes.length === 1 ? '' : 's'} already here.`}
                     </div>
                     {preview.warnings.map((warning, i) => (
-                      <div key={i} style={{ fontSize: '0.78rem', color: 'var(--accent)' }}>• {warning}</div>
+                      <div key={i} style={{ fontSize: '13px', color: 'var(--accent)' }}>• {warning}</div>
                     ))}
                   </div>
                 )}
@@ -238,16 +238,16 @@ export default function ImportDialogs({ studio }) {
           <div className="modal-window" style={{ maxWidth: '560px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><FileJson size={20} /> Shot List Imported</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setImportReport(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setImportReport(null)}>
                 <X size={16} />
               </button>
             </div>
             <div className="modal-body">
               <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.sceneCount}</strong><div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>scenes</div></div>
-                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.shotCount}</strong><div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>shots</div></div>
-                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.assetCount}</strong><div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>assets</div></div>
-                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.mode}</strong><div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>mode</div></div>
+                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.sceneCount}</strong><div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>scenes</div></div>
+                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.shotCount}</strong><div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>shots</div></div>
+                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.assetCount}</strong><div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>assets</div></div>
+                <div><strong style={{ fontSize: '1.4rem', color: 'var(--primary-hover)' }}>{importReport.mode}</strong><div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>mode</div></div>
               </div>
 
               {importReport.warnings.length > 0 ? (
@@ -256,7 +256,7 @@ export default function ImportDialogs({ studio }) {
                     <AlertTriangle size={14} /> {importReport.warnings.length} warning{importReport.warnings.length === 1 ? '' : 's'}
                   </strong>
                   {importReport.warnings.map((warning, i) => (
-                    <span key={i} style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>• {warning}</span>
+                    <span key={i} style={{ fontSize: '13px', color: 'var(--text-muted)' }}>• {warning}</span>
                   ))}
                 </div>
               ) : (
@@ -264,7 +264,7 @@ export default function ImportDialogs({ studio }) {
               )}
 
               {importReport.undefinedTags?.length > 0 && (
-                <div className="glass-panel" style={{ padding: '14px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+                <div className="glass-panel" style={{ padding: '14px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
                   <span style={{ fontSize: '0.85rem' }}>
                     {importReport.undefinedTags.length} tag{importReport.undefinedTags.length === 1 ? ' is' : 's are'} used in prompts but not defined:
                     {' '}<strong style={{ color: 'var(--primary-hover)' }}>&lt;{importReport.undefinedTags.join('&gt; &lt;')}&gt;</strong>
@@ -280,7 +280,7 @@ export default function ImportDialogs({ studio }) {
               )}
 
               {importReport.assetCount > 0 && (
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '12px', lineHeight: 1.6 }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '12px', lineHeight: 1.6 }}>
                   Your {importReport.assetCount} asset{importReport.assetCount === 1 ? '' : 's'} came in with descriptions but no
                   images. Open <strong>Assets</strong> and hit <strong>Batch Generate</strong> to make a reference image for each —
                   after that, every <code>&lt;Tag&gt;</code> in a shot prompt carries that image into generation.

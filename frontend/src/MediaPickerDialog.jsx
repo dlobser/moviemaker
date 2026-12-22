@@ -32,7 +32,7 @@ export default function MediaPickerDialog({
             <ImageIcon size={20} />
             Choose {kind === 'video' ? 'a clip' : 'an image'}{shotName ? ` for ${shotName}` : ''}
           </h2>
-          <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={onClose}>
+          <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={onClose}>
             <X size={16} />
           </button>
         </div>
@@ -51,7 +51,7 @@ export default function MediaPickerDialog({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
               {query ? `${shown} of ${total}` : `${total} available`}
             </span>
             {currentPath && (
@@ -72,7 +72,7 @@ export default function MediaPickerDialog({
           {visible.map(group => (
             <div key={group.label} style={{ marginBottom: '18px' }}>
               <h4 style={{
-                fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em',
+                fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em',
                 color: 'var(--text-dim)', marginBottom: '8px'
               }}>
                 {group.label} <span style={{ opacity: 0.6 }}>({group.items.length})</span>
@@ -107,12 +107,12 @@ export default function MediaPickerDialog({
                           </div>
                         )}
                       </div>
-                      <div className="media-info" style={{ fontSize: '0.75rem' }}>
+                      <div className="media-info" style={{ fontSize: '13px' }}>
                         <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {item.name}
                         </div>
                         {item.note && (
-                          <div style={{ color: 'var(--primary-hover)', fontSize: '0.7rem' }}>{item.note}</div>
+                          <div style={{ color: 'var(--primary-hover)', fontSize: '13px' }}>{item.note}</div>
                         )}
                       </div>
                     </div>

@@ -204,12 +204,21 @@ export function videoDirtiness(state, shot) {
   const reasons = [...own.reasons];
 
   const animated = list(take.inputs).find(input => input?.role === 'image')?.mediaId || null;
-  const still = takeById(state, shot.selection?.image)?.mediaId || null;
+  // A first frame set on the shot stands in for the selected image.
+  const still = shot.firstFrame || takeById(state, shot.selection?.image)?.mediaId || null;
   if (animated && still && animated !== still) {
-    reasons.push('animates a different still than the one now selected');
+    reasons.push(shot.firstFrame
+      ? 'starts from a different first frame than the one now set'
+      : 'animates a different still than the one now selected');
+  }
+  // Judged only for a clip that ended on a frame, or a shot that now wants one
+  // changed: takes from before last frames existed are not stale for lacking it.
+  const endedOn = take.recipe?.lastFrameInput || null;
+  if (endedOn && endedOn !== (shot.lastFrame || null)) {
+    reasons.push('ends on a different last frame than the one now set');
   }
 
-  if (imageDirtiness(state, shot).dirty) {
+  if (!shot.firstFrame && imageDirtiness(state, shot).dirty) {
     reasons.push('its source image is itself stale');
   }
 

@@ -1,7 +1,7 @@
 import {
   ChevronDown, ClipboardPaste, Clock, Copy, FileJson, FileText, Film, FolderOpen, HelpCircle,
-  Image as ImageIcon, Layers, LayoutGrid, MessageSquare, Moon, Plus, Redo2, RefreshCw, Save,
-  Scissors, Settings, Sparkles, StopCircle, Undo2, Upload, Users, Zap
+  Image as ImageIcon, LayoutGrid, MessageSquare, Moon, Plus, Redo2, RefreshCw, Save,
+  Settings, Sparkles, StopCircle, Undo2, Upload, Users, Zap
 } from 'lucide-react';
 import { isStatic } from '../client.js';
 import {
@@ -33,32 +33,24 @@ export default function AppHeader({ studio }) {
     <>
       {/* STICKY HEADER */}
       <header className="app-header">
-        <div className="header-title-container">
-          <div className="header-logo">MM</div>
-          <div>
-            <h1>MovieMaker Studio</h1>
-            <button
-              onClick={() => setActiveOverlay(activeOverlay === 'projects' ? null : 'projects')}
-              title={project.needsFolder
-                ? 'No folder chosen yet — nothing is being saved. Click to pick one.'
-                : project.path || 'No project file — using the loose project_state.json'}
-              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', color: project.isLegacy || project.needsFolder ? 'var(--accent)' : 'var(--text-dim)', fontFamily: 'inherit' }}
-            >
-              <FolderOpen size={11} />
-              <span style={{ maxWidth: '320px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {project.name}
-              </span>
-              <ChevronDown size={11} />
-              <span
-                title={isStatic()
-                  ? 'Hosted build: files on your disk, keys in this browser, no server'
-                  : 'Local server build: FFmpeg stitching and native dialogs available'}
-                style={{ marginLeft: '2px', fontSize: '0.6rem', letterSpacing: '0.04em', textTransform: 'uppercase', padding: '1px 5px', borderRadius: '3px', background: 'rgba(255,255,255,0.08)', color: 'var(--text-dim)' }}
-              >
-                {runtimeMode === 'static' ? 'local files' : 'server'}
-              </span>
-            </button>
-          </div>
+        <button
+          type="button"
+          className={`project-button ${project.isLegacy || project.needsFolder ? 'unsaved' : ''}`}
+          onClick={() => setActiveOverlay(activeOverlay === 'projects' ? null : 'projects')}
+          title={`${project.needsFolder
+            ? 'No folder chosen yet, so nothing is being saved. Click to pick one.'
+            : project.path || 'No project file: using the loose project_state.json'}\n${runtimeMode === 'static'
+            ? 'Hosted build: files on your disk, keys in this browser, no server'
+            : 'Local server: joining, rendering and native dialogs available'}`}
+        >
+          <span>{project.name || 'MovieMaker'}</span>
+          <ChevronDown size={17} />
+        </button>
+
+        {/* A mode switch, so it reads as one rather than as another menu. */}
+        <div className="view-switch">
+          <button type="button" className="active">Shots</button>
+          <button type="button" onClick={() => setView('edit')} title="Trim, reorder, dissolve and mix">Edit</button>
         </div>
 
         <div className="header-actions">
@@ -66,7 +58,7 @@ export default function AppHeader({ studio }) {
               live state (the batch chip) or switches mode (Create / Edit) —
               neither is a command, so neither belongs in a dropdown. */}
           <nav className="menu-bar">
-            <Menu label="Project" icon={FolderOpen}>
+            <Menu label="Project">
               <MenuItem
                 icon={Undo2}
                 disabled={!historyCanUndo(history)}
@@ -157,7 +149,7 @@ export default function AppHeader({ studio }) {
               </MenuItem>
             </Menu>
 
-            <Menu label="Library" icon={Layers}>
+            <Menu label="Library">
               {(() => {
                 const missingImages = assetLibrary.filter(a => (a.images || []).length === 0).length;
                 return (
@@ -187,7 +179,7 @@ export default function AppHeader({ studio }) {
               <MenuItem icon={MessageSquare} onClick={() => setActiveOverlay('snippets')}>Prompt snippets</MenuItem>
             </Menu>
 
-            <Menu label="Generate" icon={Zap}>
+            <Menu label="Generate">
               <MenuItem
                 icon={Zap}
                 disabled={Boolean(batchRunner)}
@@ -288,21 +280,21 @@ export default function AppHeader({ studio }) {
               )}
             </Menu>
 
-            <Menu label="Render" icon={Film}>
+            <Menu label="Render">
               <MenuItem
                 icon={Film}
                 disabled={loadingStates.compilation || isStatic()}
                 onClick={handleStitchCompilation}
                 title={isStatic() ? 'Stitching needs FFmpeg — only in the local server build' : 'Stitch every selected shot video'}
               >
-                Concatenate the whole film
+                Join all shots into one film
               </MenuItem>
               <MenuItem
                 icon={Film}
                 disabled={loadingStates.compilation || isStatic() || !activeScene}
                 onClick={() => activeScene && handleConcatenateScene(activeScene.id)}
               >
-                Compile this scene only
+                Join this scene only
               </MenuItem>
               <MenuSeparator />
               <MenuItem icon={LayoutGrid} onClick={() => setActiveOverlay('storyboard')}>
@@ -310,15 +302,6 @@ export default function AppHeader({ studio }) {
               </MenuItem>
             </Menu>
           </nav>
-
-          {/* Create / Edit is a mode switch, so it reads as one rather than as
-              another button in the row. */}
-          <div className="view-switch">
-            <button className="active">Create</button>
-            <button onClick={() => setView('edit')} title="Trim, reorder, dissolve and mix">
-              <Scissors size={13} /> Edit
-            </button>
-          </div>
 
           <div
             className={`batch-status-chip ${activeJobsCount > 0 ? 'active' : ''}`}
@@ -329,14 +312,13 @@ export default function AppHeader({ studio }) {
             <span>
               {batchRunner
                 ? `Batch ${batchRunner.done}/${batchRunner.total}`
-                : `${activeJobsCount} generating`}
+                : activeJobsCount > 0 ? `${activeJobsCount} generating` : 'Jobs'}
             </span>
           </div>
 
           <div style={{ display: 'flex', gap: '2px' }}>
             <button
               className="btn btn-secondary"
-              style={{ padding: '8px', borderRadius: '50%' }}
               disabled={!historyCanUndo(history)}
               onClick={handleUndo}
               title={historyCanUndo(history) ? `Undo ${historyUndoLabel(history)} (Ctrl+Z)` : 'Nothing to undo'}
@@ -345,7 +327,6 @@ export default function AppHeader({ studio }) {
             </button>
             <button
               className="btn btn-secondary"
-              style={{ padding: '8px', borderRadius: '50%' }}
               disabled={!historyCanRedo(history)}
               onClick={handleRedo}
               title={historyCanRedo(history) ? `Redo ${historyRedoLabel(history)} (Ctrl+Shift+Z)` : 'Nothing to redo'}
@@ -356,7 +337,6 @@ export default function AppHeader({ studio }) {
 
           <button
             className={`btn btn-secondary ${referencePanelOpen ? 'active' : ''}`}
-            style={{ padding: '8px', borderRadius: '50%' }}
             onClick={() => setReferencePanelOpen(v => !v)}
             title="Reference board"
           >
@@ -365,7 +345,6 @@ export default function AppHeader({ studio }) {
 
           <button
             className={`btn btn-secondary ${activeOverlay === 'settings' ? 'active' : ''}`}
-            style={{ padding: '8px', borderRadius: '50%' }}
             onClick={() => setActiveOverlay(activeOverlay === 'settings' ? null : 'settings')}
             title="Settings"
           >
@@ -374,7 +353,6 @@ export default function AppHeader({ studio }) {
 
           <button
             className="btn btn-secondary"
-            style={{ padding: '8px', borderRadius: '50%' }}
             onClick={() => setActiveOverlay('help')}
             title="Help & import guide"
           >

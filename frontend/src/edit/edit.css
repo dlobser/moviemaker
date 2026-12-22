@@ -35,7 +35,7 @@
 .edit-header .edit-spacer { flex: 1; }
 
 .edit-chip {
-  font-size: 0.7rem;
+  font-size: 13px;
   color: var(--text-dim);
   padding: 3px 8px;
   border-radius: 999px;
@@ -53,7 +53,7 @@
   background: var(--bg-card);
   color: var(--text-main);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 13px;
   cursor: pointer;
   transition: var(--transition);
   white-space: nowrap;
@@ -70,7 +70,7 @@
 .edit-btn.primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--mark-ink);
 }
 
 .edit-btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
@@ -112,14 +112,14 @@
   gap: 6px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border-light);
-  font-size: 0.8rem;
+  font-size: 13px;
 }
 
 .edit-bin-head strong { flex: 1; }
 
 .edit-bin-empty {
   padding: 12px 10px;
-  font-size: 0.72rem;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -135,7 +135,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  font-size: 0.74rem;
+  font-size: 13px;
   border-bottom: 1px solid var(--border-light);
   cursor: grab;
   background: none;
@@ -147,7 +147,7 @@
   width: 100%;
 }
 
-.edit-bin-row:hover { background: rgba(139, 92, 246, 0.08); }
+.edit-bin-row:hover { background: var(--mark-soft); }
 .edit-bin-row.as-button { cursor: pointer; }
 
 .edit-bin-name {
@@ -159,7 +159,7 @@
 
 .edit-bin-length {
   color: var(--text-dim);
-  font-size: 0.68rem;
+  font-size: 13px;
 }
 
 /* Drop-position indicator, driven by direct DOM writes like the playhead. */
@@ -205,7 +205,7 @@
 
 .edit-inspector-path {
   margin: 0;
-  font-size: 0.62rem;
+  font-size: 13px;
   color: var(--text-dim);
   word-break: break-all;
 }
@@ -215,7 +215,7 @@
   grid-template-columns: auto 1fr;
   gap: 3px 10px;
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 13px;
 }
 
 .edit-facts dt { color: var(--text-dim); }
@@ -232,7 +232,7 @@
   border-radius: var(--radius-sm);
   background: rgba(244, 63, 94, 0.12);
   border: 1px solid rgba(244, 63, 94, 0.35);
-  font-size: 0.66rem;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -241,7 +241,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.68rem;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -249,7 +249,7 @@
 .edit-field input[type='range'] {
   width: 100%;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 13px;
 }
 
 .edit-field select {
@@ -297,7 +297,7 @@
 
 .edit-clock {
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 13px;
   color: var(--text-muted);
   min-width: 130px;
 }
@@ -337,7 +337,7 @@
   height: 100%;
   border-left: 1px solid var(--border-light);
   padding-left: 4px;
-  font-size: 0.62rem;
+  font-size: 13px;
   color: var(--text-dim);
   line-height: 24px;
   user-select: none;
@@ -367,7 +367,7 @@
 .edit-track-head.is-dimmed { opacity: 0.45; }
 
 .edit-track-label {
-  font-size: 0.65rem;
+  font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -393,13 +393,13 @@
 .edit-mini.on {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--mark-ink);
 }
 
 .edit-fader { width: 84px; }
 
 .edit-track-db {
-  font-size: 0.6rem;
+  font-size: 13px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
   min-width: 30px;
@@ -422,7 +422,7 @@
 .edit-subhead {
   margin: 6px 0 0;
   font-family: var(--font-title);
-  font-size: 0.72rem;
+  font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -481,13 +481,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.78rem;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .edit-note {
   margin: 0;
-  font-size: 0.66rem;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -498,7 +498,7 @@
   height: 100%;
   border-radius: 6px;
   border: 1px solid var(--border-light);
-  background: linear-gradient(180deg, rgba(139, 92, 246, 0.28), rgba(139, 92, 246, 0.12));
+  background: linear-gradient(180deg, var(--mark-soft), var(--mark-soft));
   overflow: hidden;
   cursor: grab;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -564,7 +564,7 @@
 .edit-clip-name {
   display: block;
   padding: 5px 7px 0;
-  font-size: 0.68rem;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -574,7 +574,7 @@
 .edit-clip-meta {
   display: block;
   padding: 1px 7px;
-  font-size: 0.6rem;
+  font-size: 13px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -584,7 +584,7 @@
   position: absolute;
   right: 4px;
   bottom: 3px;
-  font-size: 0.55rem;
+  font-size: 13px;
   padding: 1px 5px;
   border-radius: 3px;
   background: var(--accent);
@@ -639,7 +639,7 @@
 
 .edit-clip.is-linked-selected {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.55);
+  box-shadow: 0 0 0 1px var(--mark-soft);
 }
 
 /* A hairline down the leading edge, shared by both halves — the visual
@@ -759,7 +759,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 0.78rem;
+  font-size: 13px;
   cursor: pointer;
 }
 

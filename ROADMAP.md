@@ -134,4 +134,4 @@ Collapsed shot rows showed 50 × 30 px thumbnails. They are now 96 × 54, and ho
 5. The Shots workspace rebuilt compact with the Inputs panel and prompt origins; then Assets with looks, Gallery with relationships, Edit.
 6. Impact preview, clip pinning in the interface, the server-side in-flight job ledger.
 
-Status: items 1, 2 and 6 are built, along with looks in the asset editor and a first split of `App.jsx`'s render tree into `frontend/src/workspaces/` with no visual change (`SCHEMA_V2.md` §10). Items 3, 4 and 5 are not started.
+Status: items 1, 2 and 6 are built, along with looks in the asset editor and a first split of `App.jsx`'s render tree into `frontend/src/workspaces/` with no visual change (`SCHEMA_V2.md` §10). Item 4 is built (`mcp/README.md`). Item 5 is built for the Shots workspace, with first and last frames; Assets, Gallery and Edit carry the new look but keep their layouts. Of item 3, `project/generationPlan.js` answers what a generation would send, for the MCP tools and the refusals the interface shares; per-segment origins are not started.

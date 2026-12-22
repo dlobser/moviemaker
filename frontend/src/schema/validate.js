@@ -209,6 +209,7 @@ export function validateProject(state) {
           .forEach((mediaId, index) => mediaRef(mediaId, `${at}.recipe.primaryInputs[${index}]`, { required: true }));
         (Array.isArray(take.recipe.excludedInputs) ? take.recipe.excludedInputs : [])
           .forEach((mediaId, index) => mediaRef(mediaId, `${at}.recipe.excludedInputs[${index}]`, { required: true }));
+        mediaRef(take.recipe.lastFrameInput, `${at}.recipe.lastFrameInput`);
       }
     }
     (Array.isArray(take.inputs) ? take.inputs : []).forEach((input, index) => {
@@ -269,6 +270,11 @@ export function validateProject(state) {
       takeRef(entry?.takeId, `${at}.selectionLog[${index}]`, { required: true });
     });
     mediaRef(shot.lipSyncAudio, `${at}.lipSyncAudio`);
+    for (const field of ['firstFrame', 'lastFrame']) {
+      if (mediaRef(shot[field], `${at}.${field}`) && media[shot[field]].kind !== 'image') {
+        problem('kind-mismatch', `${at}.${field} is not an image`, `${at}.${field}`);
+      }
+    }
     (Array.isArray(shot.refExclusions) ? shot.refExclusions : []).forEach((mediaId, index) => {
       mediaRef(mediaId, `${at}.refExclusions[${index}]`, { required: true });
     });

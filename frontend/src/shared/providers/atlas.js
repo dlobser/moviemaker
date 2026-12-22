@@ -125,6 +125,28 @@ export function atlasImageSize(resolution) {
 // rather than the same one with the input left out, which is why the catalog
 // lists both separately.
 const ATLAS_GEMINI_IMAGE = /^google\/nano-banana/;
+
+// Endpoints that name every field differently again. One documented body each,
+// so there is no ladder to climb and nothing to be quietly dropped.
+const SEEDREAM_55_SIZES = {
+  '16:9': '2048*1152', '9:16': '1152*2048', '1:1': '1536*1536', '4:3': '1792*1344',
+  '3:4': '1344*1792', '3:2': '1872*1248', '2:3': '1248*1872', '21:9': '2352*1008'
+};
+const GPT_IMAGE_SIZES = {
+  '16:9': '2048x1152', '9:16': '1152x2048', '1:1': '1024x1024', '4:3': '1024x768',
+  '3:4': '768x1024', '3:2': '1536x1024', '2:3': '1024x1536', '21:9': '2560x1088'
+};
+const H3_IMAGE_SIZES = {
+  '16:9': '2720*1536', '9:16': '1536*2720', '1:1': '2048*2048', '4:3': '2368*1760',
+  '3:4': '1760*2368', '3:2': '2496*1664', '2:3': '1664*2496', '21:9': '3136*1344'
+};
+const ATLAS_IMAGE_SPECS = [
+  { match: /^openai\/gpt-image-2\.6-/, refs: 'images', shape: (resolution) => ({ size: GPT_IMAGE_SIZES[resolution] || 'auto' }) },
+  // Its own default is jpeg, and the studio files every still as .png.
+  { match: /^minimax\/h3-image\//, shape: (resolution) => ({ size: H3_IMAGE_SIZES[resolution] || '2048*2048', output_format: 'png' }) },
+  { match: /^google\/nano-banana-2\.1\//, shape: (resolution) => ({ aspect_ratio: geminiAspectRatio(resolution) || 'auto' }) },
+  { match: /^bytedance\/seedream-v5\.5\//, shape: (resolution) => ({ size: SEEDREAM_55_SIZES[resolution] || '2048*2048' }) }
+];
 const ATLAS_EDIT_ENDPOINT = /\/edit(-developer)?$/;
 
 /** True when this Atlas image model speaks Gemini's field names. */
@@ -140,6 +162,13 @@ export function usesAtlasImageArray(modelPath) {
 
 export function buildAtlasImageBodies(modelPath, { prompt, resolution, imageDataUrls = [], safetyChecker }) {
   const images = (imageDataUrls || []).filter(Boolean);
+
+  const spec = ATLAS_IMAGE_SPECS.find(entry => entry.match.test(String(modelPath || '')));
+  if (spec) {
+    const body = { model: modelPath, prompt, ...spec.shape(resolution) };
+    if (images.length && ATLAS_EDIT_ENDPOINT.test(modelPath)) body[spec.refs || 'reference_images'] = images;
+    return [body];
+  }
 
   if (isAtlasGeminiImage(modelPath)) {
     const aspectRatio = geminiAspectRatio(resolution);
@@ -180,7 +209,61 @@ export function buildAtlasImageBodies(modelPath, { prompt, resolution, imageData
   ];
 }
 
-export function buildAtlasVideoBodies(modelPath, { prompt, resolution, duration, imageDataUrls = [], audioAssetRefs = [], videoAssetRefs = [] }) {
+// The current video endpoints, as their pages document them (2026-12-21).
+//
+// `last`   the field a closing frame travels in: Seedance, Kling and Wan say
+//          `last_image`, MiniMax says `end_image`.
+// `shape`  the field and value for the output's shape. On a first-frame endpoint
+//          Seedance accepts only "adaptive" (2.5) or "auto" (2.6), and stating
+//          16:9 there is refused; Kling and Wan have no such field at all.
+// `tier`   how a height is spelled.
+//
+// These get one body, not a ladder: every field below is documented, and a
+// fallback that lost the last frame would bill for a clip that ignores it.
+const heightTier = (height) => `${height}p`;
+const ATLAS_VIDEO_SPECS = [
+  { match: /^bytedance\/seedance-2\.6\//, last: 'last_image', shapeField: 'aspect_ratio', frameShape: 'auto', tier: heightTier },
+  { match: /^bytedance\/seedance-2\.5(-flash)?\//, last: 'last_image', shapeField: 'ratio', frameShape: 'adaptive', tier: heightTier },
+  { match: /^kwaivgi\/kling-v4\.5-preview\//, last: 'last_image', tier: heightTier },
+  { match: /^alibaba\/wan-3\.0\//, last: 'last_image', tier: heightTier },
+  { match: /^minimax\/h3-fast\//, last: 'end_image', shapeField: 'ratio', frameShape: 'adaptive', tier: (height) => `${height}P` }
+];
+
+/** The studio's '1920x1080' as the short side, 1080. Null when it is not a size. */
+function shortSide(resolution) {
+  const match = /^(\d+)x(\d+)$/.exec(String(resolution || ''));
+  return match ? Math.min(Number(match[1]), Number(match[2])) : null;
+}
+
+function buildSpecVideoBody(spec, modelPath, { prompt, resolution, duration, imageDataUrls, lastImageDataUrl, audioAssetRefs, videoAssetRefs }) {
+  const body = { model: modelPath, prompt, duration: Number(duration) || 5 };
+  const height = shortSide(resolution);
+  if (height) body.resolution = spec.tier(height);
+
+  if (/reference-to-video/.test(modelPath)) {
+    const [width = 16, tall = 9] = String(resolution || '').split('x').map(Number);
+    if (spec.shapeField) body[spec.shapeField] = tall > width ? '9:16' : width === tall ? '1:1' : '16:9';
+    if (imageDataUrls.length) body.reference_images = imageDataUrls;
+    // Plural here, where Seedance 2.0 names the same field `reference_audio`.
+    if (audioAssetRefs.length) body.reference_audios = audioAssetRefs;
+    if (videoAssetRefs.length) body.reference_videos = videoAssetRefs;
+    return body;
+  }
+
+  if (spec.shapeField) body[spec.shapeField] = spec.frameShape;
+  if (imageDataUrls.length) body.image = imageDataUrls[0];
+  if (lastImageDataUrl) body[spec.last] = lastImageDataUrl;
+  return body;
+}
+
+export function buildAtlasVideoBodies(modelPath, { prompt, resolution, duration, imageDataUrls = [], lastImageDataUrl = null, audioAssetRefs = [], videoAssetRefs = [] }) {
+  const spec = ATLAS_VIDEO_SPECS.find(entry => entry.match.test(String(modelPath || '')));
+  if (spec) {
+    return [buildSpecVideoBody(spec, modelPath, {
+      prompt, resolution, duration, imageDataUrls, lastImageDataUrl, audioAssetRefs, videoAssetRefs
+    })];
+  }
+
   const aspect = resolution === '720x1280' ? '9:16' : '16:9';
   const core = { model: modelPath, prompt, duration: Number(duration) || 5 };
 
@@ -202,6 +285,9 @@ export function buildAtlasVideoBodies(modelPath, { prompt, resolution, duration,
     candidates.push(refs);
   } else {
     if (imageDataUrls.length > 0) core.image = imageDataUrls[0];
+    // On `core`, so every rung carries it: a fallback without the closing frame
+    // would be accepted, billed, and end somewhere else.
+    if (lastImageDataUrl) core.last_image = lastImageDataUrl;
     // Seedance 2.0 names the shape `ratio`; 1.5 names it `aspect_ratio`, and
     // both take `resolution`. The 1.5 rung used to omit the resolution, so a
     // 1.5 request that got past the first rung asked for no size at all and
@@ -304,9 +390,10 @@ export async function generateImage({ modelPath, prompt, resolution, inputImageP
   return ctx.saveRemote(url, 'img', '.png');
 }
 
-export async function generateVideo({ modelPath, prompt, resolution, duration, inputImagePaths, inputAudioPaths = [], inputVideoPaths = [] }, ctx) {
+export async function generateVideo({ modelPath, prompt, resolution, duration, inputImagePaths, inputAudioPaths = [], inputVideoPaths = [], lastImagePath = null }, ctx) {
   // Atlas takes frames inline, so unlike Fal there is no upload step.
   const imageDataUrls = await Promise.all(inputImagePaths.map(ctx.readAssetDataUrl));
+  const lastImageDataUrl = lastImagePath ? await ctx.readAssetDataUrl(lastImagePath) : null;
   // Audio and video do not: they are forwarded to ByteDance as URLs to fetch,
   // so all that happens here is checking each link is real before anything is
   // billed.
@@ -319,7 +406,7 @@ export async function generateVideo({ modelPath, prompt, resolution, duration, i
     videoUrls.push(await resolveMediaReference(videoRef, ctx, 'video'));
   }
   const bodies = buildAtlasVideoBodies(modelPath, {
-    prompt, resolution, duration, imageDataUrls, audioAssetRefs: audioUrls, videoAssetRefs: videoUrls
+    prompt, resolution, duration, imageDataUrls, lastImageDataUrl, audioAssetRefs: audioUrls, videoAssetRefs: videoUrls
   });
   const url = await callAtlasModel('generateVideo', bodies, ctx);
   return ctx.saveRemote(url, 'vid', '.mp4');

@@ -23,13 +23,13 @@ export function ModelPill({ type, resolved, value, onChange, title }) {
       title={title || `${type === 'image' ? 'Image' : 'Video'} model: ${resolved.model || 'none'} (from ${resolved.source})`}
       style={{
         position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '4px',
-        padding: '1px 8px', borderRadius: '999px', fontSize: '0.68rem', cursor: onChange ? 'pointer' : 'default',
-        background: resolved.source === 'project' ? 'rgba(100,116,139,0.15)' : 'rgba(139,92,246,0.18)',
-        border: '1px solid rgba(139,92,246,0.25)', color: 'var(--text-dim)', maxWidth: '220px', whiteSpace: 'nowrap'
+        padding: '1px 8px', borderRadius: '999px', fontSize: '13px', cursor: onChange ? 'pointer' : 'default',
+        background: resolved.source === 'project' ? 'rgba(100,116,139,0.15)' : 'var(--mark-soft)',
+        border: '1px solid var(--mark-soft)', color: 'var(--text-dim)', maxWidth: '220px', whiteSpace: 'nowrap'
       }}
     >
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {type === 'image' ? '🖼' : '🎬'} {label}
+        {label}
       </span>
       <em style={{ fontStyle: 'normal', opacity: 0.7 }}>· {resolved.source}</em>
       {onChange && (
@@ -75,7 +75,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
   if (capacity === 0) return null;
   return (
     <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-      <span style={{ fontSize: '0.68rem', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <span style={{ fontSize: '13px', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         {spec.noun} refs {clips.length}/{capacity}
       </span>
       {clips.map((path, refIndex) => (
@@ -83,7 +83,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
           key={path}
           title={path}
           style={{
-            display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.7rem',
+            display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px',
             padding: '3px 6px', borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--border-light)', background: 'var(--bg-card)'
           }}
@@ -95,7 +95,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
           </span>
           <button
             className="btn btn-danger"
-            style={{ padding: '1px 3px' }}
+            style={{ }}
             onClick={() => onRemove(path)}
           >
             <X size={9} />
@@ -107,7 +107,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
           <input
             type="url"
             className="input-field"
-            style={{ width: '230px', padding: '2px 6px', fontSize: '0.68rem' }}
+            style={{ width: '230px', padding: '2px 6px', fontSize: '13px' }}
             placeholder={spec.placeholder}
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
@@ -116,7 +116,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
           />
           <button
             className="btn btn-secondary"
-            style={{ padding: '2px 8px', fontSize: '0.68rem' }}
+            style={{ fontSize: '13px' }}
             onClick={onAdd}
           >
             <Plus size={10} /> Add
@@ -131,7 +131,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
           />
           <button
             className="btn btn-secondary"
-            style={{ padding: '2px 8px', fontSize: '0.68rem' }}
+            style={{ fontSize: '13px' }}
             disabled={uploading}
             onClick={() => fileInput.current?.click()}
             title={spec.fileHint}
@@ -141,7 +141,7 @@ export function MediaRefRow({ kind, clips, capacity, draft, onDraftChange, onAdd
         </>
       )}
       {clips.length > 0 && (
-        <span style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>
+        <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
           Point the prompt at them by name, e.g. "{spec.example}".
         </span>
       )}
@@ -163,7 +163,7 @@ export function SentMediaPanel({ kind, clips, capacity, modelLabel }) {
   const overCapacity = clips.length > capacity;
   return (
     <div style={{ marginTop: '10px', border: `1px solid ${overCapacity ? 'var(--accent)' : 'var(--border-light)'}`, borderRadius: '6px', padding: '10px', background: 'rgba(0,0,0,0.18)' }}>
-      <div style={{ fontSize: '0.78rem', fontWeight: 'bold', marginBottom: clips.length ? '8px' : 0 }}>
+      <div style={{ fontSize: '13px', fontWeight: 'bold', marginBottom: clips.length ? '8px' : 0 }}>
         {spec.noun} sent with this request
         <span style={{ marginLeft: '6px', fontWeight: 'normal', color: 'var(--text-dim)' }}>
           {clips.length} of {capacity} slot{capacity === 1 ? '' : 's'}
@@ -171,7 +171,7 @@ export function SentMediaPanel({ kind, clips, capacity, modelLabel }) {
       </div>
 
       {clips.length === 0 ? (
-        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+        <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
           None — this model takes reference {kind}. Add clips on the shot to {spec.use}.
         </span>
       ) : (
@@ -181,7 +181,7 @@ export function SentMediaPanel({ kind, clips, capacity, modelLabel }) {
               key={path}
               title={path}
               style={{
-                display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem',
+                display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px',
                 padding: '4px 7px', borderRadius: '4px', background: 'var(--bg-card)',
                 border: `2px solid ${refIndex < capacity ? 'var(--primary)' : 'var(--accent)'}`
               }}
@@ -197,7 +197,7 @@ export function SentMediaPanel({ kind, clips, capacity, modelLabel }) {
       )}
 
       {overCapacity && (
-        <div style={{ fontSize: '0.72rem', color: 'var(--accent)', marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+        <div style={{ fontSize: '13px', color: 'var(--accent)', marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
           <AlertTriangle size={11} style={{ marginTop: '2px', flexShrink: 0 }} />
           <span>
             {capacity === 0
@@ -208,7 +208,7 @@ export function SentMediaPanel({ kind, clips, capacity, modelLabel }) {
       )}
 
       {clips.length > 0 && !overCapacity && (
-        <div style={{ fontSize: '0.7rem', color: 'var(--text-dim)', marginTop: '8px' }}>
+        <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '8px' }}>
           Name them in the prompt to say what each is for — the model indexes them by position, so
           "@{spec.token}1" is the only thing that ties a clip to the action.
         </div>

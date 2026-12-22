@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -2173,6 +2174,141 @@ app.post('/api/reveal', (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// --- MCP --------------------------------------------------------------------
+// Claude, ChatGPT and Gemini drive the open project through here (mcp/).
+//
+// On a port of its own, on this machine only, with nothing else on it. A chat
+// app on the web can only reach this through a tunnel, and a tunnel to the main
+// port would publish everything there, /api/config and its provider keys
+// included. This port serves one path, and only to a caller that has the token.
+
+const MCP_PORT = Number(process.env.MM_MCP_PORT) || 3002;
+
+/** The path token, made on first use and kept beside the config, out of git. */
+function mcpToken() {
+  const file = path.join(path.dirname(CONFIG_FILE), '.mcp-token');
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim();
+    if (/^[a-f0-9]{48}$/.test(saved)) return saved;
+  } catch { /* none yet */ }
+  const token = crypto.randomBytes(24).toString('hex');
+  fs.writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  return token;
+}
+
+/** A project file by its recorded path, or an error. Never anything outside the project. */
+function projectFile(recorded) {
+  const root = path.resolve(getWorkingRoot());
+  const file = path.resolve(root, assetOrganizer.resolveRecordedPath(root, recorded) || String(recorded));
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) throw new Error(`The file is missing from the project folder: ${recorded}`);
+  return file;
+}
+
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args], { encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(error.code === 'ENOENT' ? 'FFmpeg is not on the PATH.' : String(stderr).trim() || error.message));
+      else resolve(stdout);
+    });
+  });
+}
+
+/** What mcp/service.mjs is allowed to ask of this server. */
+const mcpHost = {
+  workingRoot: getWorkingRoot,
+  ledger: () => ledgerFor(getWorkingRoot()),
+  projects() {
+    const config = readJsonFile(CONFIG_FILE);
+    const { path: active } = activeProjectStatus();
+    return (config.recentProjects || []).map(entry => ({ name: entry.name, lastOpened: entry.lastOpened, active: entry.path === active }));
+  },
+  read() {
+    const status = activeProjectStatus();
+    if (status.state === 'unreachable') throw new Error(`The project file is not reachable: ${status.path}. Reconnect the drive first.`);
+    const revision = currentStateRevision();
+    const state = readCurrentState();
+    if (state === undefined) throw new Error('The project file could not be read.');
+    return { state, revision };
+  },
+  /** The same guards as POST /api/state, without a way to force past them. */
+  save(state, revision) {
+    const status = activeProjectStatus();
+    if (status.state === 'unreachable') throw new Error(`The project file is not reachable: ${status.path}.`);
+    const baseline = guardRevision(revision, currentStateRevision());
+    if (!baseline.ok) throw new Error(baseline.message);
+    const content = guardContent(state, readCurrentState() || null);
+    if (!content.ok) throw new Error(content.message);
+    if (status.state === 'ok') writeProjectFile(status.path, state);
+    else if (!writeJsonFile(getStateFilePath(), state)) throw new Error('Failed to save the project.');
+  },
+  async run(type, request, report) {
+    const providers = await getProviders();
+    const { ctx, provider } = providers.withProviderReport({ ...buildProviderCtx(readJsonFile(CONFIG_FILE), request.destination), report });
+    return { filePath: await (type === 'image' ? providers.generateImage : providers.generateVideo)(request, ctx), provider };
+  },
+  async thumbnail(recorded, kind) {
+    const file = projectFile(recorded);
+    try {
+      // `thumbnail` picks a representative frame near the start of a clip.
+      const filter = `${kind === 'video' ? 'thumbnail=50,' : ''}scale='min(1024,iw)':-2`;
+      const data = await runFfmpeg(['-i', file, '-vf', filter, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '4', '-']);
+      return { data: data.toString('base64'), mimeType: 'image/jpeg' };
+    } catch (error) {
+      const mimeType = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }[path.extname(file).toLowerCase()];
+      if (kind !== 'image' || !mimeType || fs.statSync(file).size > 4 * 1024 * 1024) throw error;
+      return { data: fs.readFileSync(file).toString('base64'), mimeType };
+    }
+  },
+  async lastFrameOf(recorded) {
+    const { absolutePath, relativePath } = await resolveWritePath(null, 'frame', '.png');
+    await runFfmpeg(['-sseof', '-1', '-i', projectFile(recorded), '-update', '1', '-y', absolutePath]);
+    assetOrganizer.invalidateIndex(getWorkingRoot());
+    return relativePath;
+  }
+};
+
+async function startMcp() {
+  let mcp;
+  try {
+    const [{ createService }, { buildMcpServer }, { StreamableHTTPServerTransport }] = await Promise.all([
+      import('./mcp/service.mjs'), import('./mcp/server.mjs'), import('@modelcontextprotocol/sdk/server/streamableHttp.js')
+    ]);
+    mcp = { service: createService(mcpHost), buildMcpServer, StreamableHTTPServerTransport };
+  } catch (error) {
+    // Everything else works without it, so a missing package is a note, not a crash.
+    console.warn(`MCP is off: ${error.message}\nRun "npm install" in the MovieMaker folder to turn it on.`);
+    return;
+  }
+  const expected = Buffer.from(mcpToken());
+  const door = express();
+  door.disable('x-powered-by');
+  door.get('/health', (req, res) => res.json({ app: 'moviemaker' }));
+  door.use('/mcp/:token', (req, res, next) => {
+    const given = Buffer.from(String(req.params.token));
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return res.status(404).end();
+    return next();
+  });
+  door.post('/mcp/:token', express.json({ limit: '10mb' }), async (req, res) => {
+    // Stateless: the project is the only state, and it is on disk.
+    const server = mcp.buildMcpServer(mcp.service);
+    const transport = new mcp.StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => { transport.close(); server.close(); });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (error) {
+      console.error('MCP error:', error);
+      if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null });
+    }
+  });
+  door.all('/mcp/:token', (req, res) => res.status(405).set('Allow', 'POST').end());
+  door.listen(MCP_PORT, '127.0.0.1', (error) => {
+    if (error) console.warn(`MCP is off: port ${MCP_PORT} is not available (${error.code}).`);
+    else console.log(`MCP ready on http://127.0.0.1:${MCP_PORT}/mcp/<token in .mcp-token>`);
+  });
+}
+if (process.env.MM_MCP !== '0') startMcp();
 
 // Start Server
 app.listen(PORT, () => {

@@ -430,12 +430,12 @@ export default function ReferencePanel({
           <div className="modal-window" style={{ maxWidth: '620px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ fontSize: '1.1rem' }}>Link by filename</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setProposals(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setProposals(null)}>
                 <X size={16} />
               </button>
             </div>
             <div className="modal-body">
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 0 }}>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: 0 }}>
                 {proposals.length} guess{proposals.length === 1 ? '' : 'es'} from filenames. Untick anything wrong —
                 a bad link travels with every future generation of that asset.
               </p>
@@ -446,7 +446,7 @@ export default function ReferencePanel({
                     style={{
                       display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px',
                       borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)',
-                      background: 'var(--bg-card)', cursor: 'pointer', fontSize: '0.78rem'
+                      background: 'var(--bg-card)', cursor: 'pointer', fontSize: '13px'
                     }}
                   >
                     <input
@@ -466,7 +466,7 @@ export default function ReferencePanel({
                     {proposal.ambiguous && (
                       <span
                         title={`Nearly matched <${proposal.alternative}> too — worth a look`}
-                        style={{ fontSize: '0.68rem', color: 'var(--warning, #f59e0b)' }}
+                        style={{ fontSize: '13px', color: 'var(--warning, #f59e0b)' }}
                       >
                         also &lt;{proposal.alternative}&gt;?
                       </span>

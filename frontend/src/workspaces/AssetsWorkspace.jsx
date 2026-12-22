@@ -61,7 +61,7 @@ export default function AssetsWorkspace({ studio }) {
                 <button className="btn btn-primary" onClick={() => openAssetEditor()}>
                   <Plus size={14} /> New Asset
                 </button>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -89,14 +89,14 @@ export default function AssetsWorkspace({ studio }) {
                     <div key={asset.id} className="media-card">
                       <div className="media-thumb-container" onDoubleClick={() => asset.primaryImage && handleImageDoubleClick(asset.primaryImage, asset.tag)}>
                         {loadingStates[`asset_gen_${asset.id}`] ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '8px', color: 'var(--primary-hover)', fontSize: '0.78rem' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '8px', color: 'var(--primary-hover)', fontSize: '13px' }}>
                             <RefreshCw className="spinner" size={20} />
                             Generating…
                           </div>
                         ) : asset.primaryImage ? (
                           <AssetImage path={asset.primaryImage} alt={asset.tag} />
                         ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-dim)', fontSize: '0.78rem', textAlign: 'center', padding: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-dim)', fontSize: '13px', textAlign: 'center', padding: '10px' }}>
                             No reference image — text substitution only
                           </div>
                         )}
@@ -108,17 +108,17 @@ export default function AssetsWorkspace({ studio }) {
                           {ASSET_TYPES.find(t => t.id === asset.type)?.label || asset.type}
                           {asset.description ? ` — ${asset.description}` : ''}
                         </p>
-                        <span style={{ fontSize: '0.7rem', color: (asset.images?.length || 0) === 0 ? 'var(--accent)' : 'var(--text-dim)' }}>
+                        <span style={{ fontSize: '13px', color: (asset.images?.length || 0) === 0 ? 'var(--accent)' : 'var(--text-dim)' }}>
                           {(asset.images?.length || 0) === 0
                             ? 'No image yet — text only'
                             : `${asset.images.length} image${asset.images.length === 1 ? '' : 's'}`} · used in {usageCount} shot{usageCount === 1 ? '' : 's'}
                           {(asset.looks || []).length > 1 ? ` · ${asset.looks.length} looks` : ''}
                         </span>
                         <div className="media-actions" style={{ display: 'flex', gap: '6px', width: '100%', marginTop: '6px' }}>
-                          <button className="btn btn-secondary" style={{ flex: 1, fontSize: '0.75rem', padding: '4px' }} onClick={() => openAssetEditor(asset)}>
+                          <button className="btn btn-secondary" style={{ flex: 1, fontSize: '13px', }} onClick={() => openAssetEditor(asset)}>
                             <Edit2 size={12} /> Edit
                           </button>
-                          <button className="btn btn-danger" style={{ padding: '4px 8px' }} onClick={() => handleDeleteAssetEntry(asset.id)}>
+                          <button className="btn btn-danger" style={{ }} onClick={() => handleDeleteAssetEntry(asset.id)}>
                             <Trash2 size={12} />
                           </button>
                         </div>
@@ -152,7 +152,7 @@ export default function AssetsWorkspace({ studio }) {
             <div className="modal-window" style={{ maxWidth: '580px' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Zap size={20} /> Batch Generate Asset References</h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setAssetBatchDialog(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setAssetBatchDialog(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -179,7 +179,7 @@ export default function AssetsWorkspace({ studio }) {
                     />
                     Write each prompt with the LLM first
                   </label>
-                  <span className="input-help" style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                  <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     Feeds the asset's description plus every script line that references it to {LLM_PROVIDERS.find(p => p.id === activeLlm)?.label || activeLlm},
                     which infers the visual specifics the script implies but never states. Off = use the auto-built template prompt.
                   </span>
@@ -198,26 +198,26 @@ export default function AssetsWorkspace({ studio }) {
                   </div>
                 )}
 
-                <div className="glass-panel" style={{ padding: '14px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="glass-panel" style={{ padding: '14px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>
                     {candidates.length} asset{candidates.length === 1 ? '' : 's'}, one after the next
                   </div>
                   {assetBatchDialog.useLlm && (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                       {willWrite} LLM prompt{willWrite === 1 ? '' : 's'} to write · {withContext} of {candidates.length} have script references to draw on
                     </div>
                   )}
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                     Model: <strong>{model?.label || imageModel}</strong>
                     {model && priceLabel(model, 'img') ? ` — ${priceLabel(model, 'img')}` : ''}
                   </div>
                   {unitPrice !== null && (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                       Estimated image cost: <strong>${(unitPrice * candidates.length).toFixed(3)}</strong> plus LLM tokens
                     </div>
                   )}
                   {withContext < candidates.length && assetBatchDialog.useLlm && (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--text-dim)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
                       <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                       <span>{candidates.length - withContext} asset(s) aren't referenced by any shot — those get a thinner prompt from name and description alone.</span>
                     </div>
@@ -244,7 +244,7 @@ export default function AssetsWorkspace({ studio }) {
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={20} /> {assetEditor.id ? 'Edit Asset' : 'New Asset'}
               </h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setAssetEditor(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setAssetEditor(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -293,7 +293,7 @@ export default function AssetsWorkspace({ studio }) {
                   onChange={(e) => setAssetEditor({ ...assetEditor, description: e.target.value })}
                   placeholder="grizzled mechanic in his 60s, oil-stained canvas overalls, close-cropped grey beard, deep crow's feet, a wedding ring worn thin"
                 />
-                <span className="input-help" style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                   Every detail worth having. This builds the reference art below and is not
                   sent to shots unless the short one is empty.
                 </span>
@@ -322,7 +322,7 @@ export default function AssetsWorkspace({ studio }) {
                   onChange={(e) => setAssetEditor({ ...assetEditor, shotDescription: e.target.value })}
                   placeholder="grizzled mechanic, grey beard, oil-stained overalls"
                 />
-                <span className="input-help" style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                   {(() => {
                     const short = (assetEditor.shotDescription || '').trim();
                     const used = short || (assetEditor.description || '').trim();
@@ -348,14 +348,14 @@ export default function AssetsWorkspace({ studio }) {
                 const busy = loadingStates[`asset_gen_${assetEditor.id}`];
 
                 return (
-                  <div className="glass-panel" style={{ padding: '16px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div className="glass-panel" style={{ padding: '16px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <h3 style={{ fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <Sparkles size={16} /> Generate Reference Image
                       </h3>
                       <button
                         className="btn btn-accent"
-                        style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                        style={{ fontSize: '13px', }}
                         onClick={handleAutoWriteAssetPrompt}
                         disabled={loadingStates.asset_llm}
                       >
@@ -373,7 +373,7 @@ export default function AssetsWorkspace({ studio }) {
                         onChange={(e) => setAssetEditor({ ...assetEditor, imagePrompt: e.target.value })}
                         placeholder={defaultAssetPrompt(assetEditor, promptSettings) || 'Describe the reference image to generate...'}
                       />
-                      <span className="input-help" style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                      <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                         Leave blank to use the auto-built {assetEditor.type} reference prompt shown as placeholder.
                         You can tag other assets here, e.g. &lt;Garage&gt;.
                       </span>
@@ -433,7 +433,7 @@ export default function AssetsWorkspace({ studio }) {
                         Images, and topped up by whatever the board aims at this
                         asset. The bulk-select helpers stay available whatever
                         the model does, so a model change never removes controls. */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '13px', color: 'var(--text-muted)' }}>
                       {capacity === 0 ? (
                         <span><strong>{getImageModel(modelId)?.label || modelId}</strong> takes no reference images — prompt only. Your picks below are kept.</span>
                       ) : (
@@ -453,7 +453,7 @@ export default function AssetsWorkspace({ studio }) {
                       )}
                       <button
                         className="btn btn-secondary"
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                        style={{ fontSize: '13px', }}
                         disabled={!assetEditor.primaryImage}
                         onClick={() => setAssetEditor({ ...assetEditor, inputImages: assetEditor.primaryImage ? [assetEditor.primaryImage] : [] })}
                       >
@@ -461,7 +461,7 @@ export default function AssetsWorkspace({ studio }) {
                       </button>
                       <button
                         className="btn btn-secondary"
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                        style={{ fontSize: '13px', }}
                         disabled={(assetEditor.images || []).length === 0}
                         onClick={() => setAssetEditor({
                           ...assetEditor,
@@ -474,7 +474,7 @@ export default function AssetsWorkspace({ studio }) {
                       </button>
                       <button
                         className="btn btn-secondary"
-                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                        style={{ fontSize: '13px', }}
                         disabled={picked.length === 0}
                         onClick={() => setAssetEditor({ ...assetEditor, inputImages: [] })}
                       >
@@ -483,17 +483,17 @@ export default function AssetsWorkspace({ studio }) {
                     </div>
 
                     <div>
-                      <label className="form-label" style={{ fontSize: '0.75rem' }}>
+                      <label className="form-label" style={{ fontSize: '13px' }}>
                         Effective Prompt
                         <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)' }}>
                           {preview.inputImagePaths.length}/{preview.capacity} reference image{preview.capacity === 1 ? '' : 's'}
                         </span>
                       </label>
-                      <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid var(--border-light)', borderRadius: '6px', padding: '9px', fontSize: '0.76rem', color: 'var(--text-muted)', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
+                      <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid var(--border-light)', borderRadius: '6px', padding: '9px', fontSize: '13px', color: 'var(--text-muted)', whiteSpace: 'pre-wrap', maxHeight: '80px', overflowY: 'auto' }}>
                         {preview.prompt || <em style={{ color: 'var(--text-dim)' }}>Add a description or prompt above.</em>}
                       </div>
                       {preview.missingTags.length > 0 && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--accent)', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--accent)', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <AlertTriangle size={11} /> Undefined tag(s): &lt;{preview.missingTags.join('&gt;, &lt;')}&gt;
                         </div>
                       )}
@@ -513,11 +513,11 @@ export default function AssetsWorkspace({ studio }) {
                             >
                               <div style={{ position: 'relative', height: '58px', borderRadius: '4px', overflow: 'hidden', border: `2px solid ${entry.origin === 'primary' ? 'var(--primary)' : 'var(--warning, #f59e0b)'}`, background: '#000' }}>
                                 <AssetImage path={entry.path} alt={entry.label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                <span style={{ position: 'absolute', top: '2px', left: '2px', fontSize: '0.6rem', fontWeight: 'bold', background: entry.token ? 'var(--primary)' : 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '0 4px' }}>
+                                <span style={{ position: 'absolute', top: '2px', left: '2px', fontSize: '13px', fontWeight: 'bold', background: entry.token ? 'var(--primary)' : 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '0 4px' }}>
                                   {entry.token || index + 1}
                                 </span>
                               </div>
-                              <div style={{ fontSize: '0.62rem', color: 'var(--text-dim)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {entry.origin === 'primary' ? 'ticked' : entry.label}
                               </div>
                             </div>
@@ -525,13 +525,13 @@ export default function AssetsWorkspace({ studio }) {
                         </div>
                       )}
                       {preview.droppedImageSources.length > 0 && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--accent)', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--accent)', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <AlertTriangle size={11} />
                           {preview.droppedImageSources.length} more did not fit this model's {preview.capacity} slot{preview.capacity === 1 ? '' : 's'}: {preview.droppedImageSources.map(entry => entry.label).join(', ')}
                         </div>
                       )}
                       {preview.taggedAssets.filter(tagged => !assetPrimaryImage(tagged)).length > 0 && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginTop: '5px' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '5px' }}>
                           {preview.taggedAssets.filter(tagged => !assetPrimaryImage(tagged)).map(tagged => `<${tagged.tag}>`).join(', ')} {preview.taggedAssets.filter(tagged => !assetPrimaryImage(tagged)).length === 1 ? 'has' : 'have'} no reference image yet, so only the description travels.
                         </div>
                       )}
@@ -558,13 +558,13 @@ export default function AssetsWorkspace({ studio }) {
                   <div className="form-group">
                     <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       Reference Images ({pool.length})
-                      <span style={{ fontWeight: 'normal', fontSize: '0.75rem', color: capacity > 0 && picked.length >= capacity ? 'var(--accent)' : 'var(--text-dim)' }}>
+                      <span style={{ fontWeight: 'normal', fontSize: '13px', color: capacity > 0 && picked.length >= capacity ? 'var(--accent)' : 'var(--text-dim)' }}>
                         {capacity > 0
                           ? `${picked.length}/${capacity} ticked to send with the next generation`
                           : `${picked.length} ticked — kept for when you pick a model that reads them`}
                       </span>
                     </label>
-                    <span className="input-help" style={{ fontSize: '0.75rem', color: 'var(--text-dim)', display: 'block', marginBottom: '8px' }}>
+                    <span className="input-help" style={{ fontSize: '13px', color: 'var(--text-dim)', display: 'block', marginBottom: '8px' }}>
                       Tick the ones that represent this asset. They are what gets sent — both <em>into</em> this
                       asset's own generation and along with &lt;{assetEditor.tag || 'Tag'}&gt; wherever it is tagged,
                       up to what each model takes. Tick nothing and only the primary travels.
@@ -577,7 +577,7 @@ export default function AssetsWorkspace({ studio }) {
                         which model, and keep the choices editable so switching
                         model does not mean re-picking everything. */}
                     {capacity === 0 && pool.length > 0 && (
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginBottom: '8px', padding: '7px 9px', borderRadius: '6px', background: 'rgba(244,63,94,0.08)', border: '1px solid rgba(244,63,94,0.25)', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginBottom: '8px', padding: '7px 9px', borderRadius: '6px', background: 'rgba(244,63,94,0.08)', border: '1px solid rgba(244,63,94,0.25)', fontSize: '13px', color: 'var(--text-muted)' }}>
                         <AlertTriangle size={13} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: '1px' }} />
                         <span>
                           <strong>{getImageModel(assetEditorModel(assetEditor))?.label || assetEditorModel(assetEditor)}</strong> reads no
@@ -645,7 +645,7 @@ export default function AssetsWorkspace({ studio }) {
                         style={{ border: '2px dashed var(--border-light)', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', color: 'var(--text-muted)', height: '110px', borderRadius: '6px' }}
                       >
                         {loadingStates.asset_upload ? <RefreshCw className="spinner" size={16} /> : <Upload size={16} />}
-                        <span style={{ fontSize: '0.68rem' }}>Upload</span>
+                        <span style={{ fontSize: '13px' }}>Upload</span>
                       </button>
                       <button
                         type="button"
@@ -653,7 +653,7 @@ export default function AssetsWorkspace({ studio }) {
                         style={{ border: '2px dashed var(--border-light)', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', color: 'var(--text-muted)', height: '110px', borderRadius: '6px' }}
                       >
                         <ImageIcon size={16} />
-                        <span style={{ fontSize: '0.68rem', textAlign: 'center' }}>From Reference Board</span>
+                        <span style={{ fontSize: '13px', textAlign: 'center' }}>From Reference Board</span>
                       </button>
                       <button
                         type="button"
@@ -661,7 +661,7 @@ export default function AssetsWorkspace({ studio }) {
                         style={{ border: '2px dashed var(--border-light)', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', color: 'var(--text-muted)', height: '110px', borderRadius: '6px' }}
                       >
                         <FolderOpen size={16} />
-                        <span style={{ fontSize: '0.68rem' }}>From Project</span>
+                        <span style={{ fontSize: '13px' }}>From Project</span>
                       </button>
                     </div>
                   </div>
@@ -704,7 +704,7 @@ export default function AssetsWorkspace({ studio }) {
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ImageIcon size={20} /> Reference Board → &lt;{assetEditor.tag || 'Asset'}&gt;
                 </h2>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setRefBoardPicker(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setRefBoardPicker(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -742,7 +742,7 @@ export default function AssetsWorkspace({ studio }) {
                             <AssetImage path={ref.path} alt={ref.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                           </div>
                           {selected && <Check size={16} style={{ position: 'absolute', top: '4px', right: '4px', background: 'var(--success)', color: '#fff', borderRadius: '50%', padding: '2px' }} />}
-                          <span style={{ fontSize: '0.68rem', padding: '5px 4px', color: 'var(--text-muted)', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                          <span style={{ fontSize: '13px', padding: '5px 4px', color: 'var(--text-muted)', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                             {already ? `${ref.name} — added` : ref.name}
                           </span>
                         </button>

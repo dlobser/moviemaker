@@ -28,6 +28,9 @@
 //             them as @video1..@videoN.
 // refVideoMode - 'required' when the model cannot run without a reference
 //             video (Wan's reference-to-video endpoints take nothing else).
+// lastFrame - set when the endpoint also takes a closing frame: 'optional', or
+//             'required' when it cannot run without one. The field name each
+//             host uses for it lives in the adapter, not here.
 // promptLimit - documented character ceiling on the prompt. Only *verified*
 //             numbers belong here (DALL-E 3: 4000, per OpenAI's API docs).
 //             Never guess one — the studio warns on overflow, it never trims.
@@ -131,6 +134,18 @@ export const IMAGE_MODELS = [
   { id: 'atlas:google/nano-banana-pro/text-to-image', label: 'Nano Banana Pro t2i (Atlas) — no refs', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 0 },
   { id: 'atlas:google/nano-banana-pro/edit', label: 'Nano Banana Pro edit (Atlas) — up to 10 refs', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 10, refMode: 'required', refTagStyle: 'gemini' },
 
+  // Added 2026-12-21 from each model's page on atlascloud.ai. Every family
+  // splits the same way as Nano Banana Pro above, and each names its reference
+  // and size fields its own way (see ATLAS_IMAGE_SPECS in atlas.js).
+  { id: 'atlas:google/nano-banana-2.1/text-to-image', label: 'Nano Banana 2.1 t2i (Atlas), no refs', provider: 'atlas', price: 0.04, refImages: 0 },
+  { id: 'atlas:google/nano-banana-2.1/edit', label: 'Nano Banana 2.1 edit (Atlas), up to 14 refs', provider: 'atlas', price: 0.04, refImages: 14, refMode: 'required', refTagStyle: 'gemini' },
+  { id: 'atlas:openai/gpt-image-2.6-sunburst/text-to-image', label: 'GPT Image 2.6 Sunburst t2i (Atlas), no refs', provider: 'atlas', price: 0.0551, priceNote: 'medium quality', refImages: 0, promptLimit: 32000, sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+  { id: 'atlas:openai/gpt-image-2.6-sunburst/edit', label: 'GPT Image 2.6 Sunburst edit (Atlas), up to 16 refs', provider: 'atlas', price: 0.0759, priceNote: 'medium quality', refImages: 16, refMode: 'required', promptLimit: 32000, sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+  { id: 'atlas:minimax/h3-image/text-to-image', label: 'MiniMax H3-Image t2i (Atlas), no refs', provider: 'atlas', price: 0.021, refImages: 0, promptLimit: 32000, sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+  { id: 'atlas:minimax/h3-image/edit', label: 'MiniMax H3-Image edit (Atlas), up to 16 refs', provider: 'atlas', price: 0.0239, refImages: 16, refMode: 'required', refTagStyle: 'gemini', promptLimit: 32000, sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+  { id: 'atlas:bytedance/seedream-v5.5/text-to-image', label: 'Seedream 5.5 t2i (Atlas), no refs', provider: 'atlas', price: 0.0245, refImages: 0, sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+  { id: 'atlas:bytedance/seedream-v5.5/edit', label: 'Seedream 5.5 edit (Atlas), up to 10 refs', provider: 'atlas', price: 0.0301, refImages: 10, refMode: 'required', sizes: ratioSizes('16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9') },
+
   // --- Venice.ai ---
   // The uncensored host. Every model listed here reports `uncensored: true` on
   // GET /api/v1/models, which is the whole reason to route through Venice
@@ -156,6 +171,23 @@ export const IMAGE_MODELS = [
   { id: 'venice:qwen-image-3-pro-edit', label: 'Qwen Image 3 Pro edit (Venice) — up to 3 refs', provider: 'venice', price: 0.05, priceNote: '1K; $0.09 at 2K, plus ~$0.003 per input image', refImages: 3, refMode: 'required', promptLimit: 10000, sizes: ratioSizes('16:9', '9:16', '1:1', '3:2', '2:3', '21:9', '3:4', '4:5') },
   { id: 'venice:seedream-v5-pro-edit', label: 'Seedream V5 Pro edit (Venice) — up to 6 refs', provider: 'venice', price: 0.06, priceNote: '1K; $0.11 at 2K, first input image included', refImages: 6, refMode: 'required', promptLimit: 10000, sizes: ratioSizes('16:9', '9:16', '1:1', '3:2', '2:3', '3:4') }
 ];
+
+// The tiers the newer Atlas video endpoints offer. On a first-frame endpoint the
+// output keeps the frame's own shape, so only the height matters there; the
+// orientation is still worth naming because reference-to-video does read it.
+const ATLAS_720_SIZES = [
+  { value: '1280x720', label: 'Landscape 720p (16:9)' },
+  { value: '720x1280', label: 'Portrait 720p (9:16)' }
+];
+const ATLAS_1080_SIZES = [
+  { value: '1920x1080', label: 'Landscape 1080p (16:9)' },
+  { value: '1080x1920', label: 'Portrait 1080p (9:16)' }
+];
+const ATLAS_480_SIZES = [
+  { value: '854x480', label: 'Landscape 480p (16:9)' },
+  { value: '480x854', label: 'Portrait 480p (9:16)' }
+];
+const secondsRange = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
 
 export const VIDEO_MODELS = [
   // --- Fal.ai ---
@@ -196,20 +228,33 @@ export const VIDEO_MODELS = [
 
   // --- Higgsfield ---
   // DoP is what Higgsfield actually serves for video. The `/first-last-frame`
-  // pair takes a closing frame as well as an opening one, which is the only
-  // endpoint here that does.
+  // pair takes a closing frame as well as an opening one, and needs both.
   { id: 'higgsfield-ai/dop/lite', label: 'Higgsfield DoP Lite', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required' },
   { id: 'higgsfield-ai/dop/standard', label: 'Higgsfield DoP (standard)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required' },
   { id: 'higgsfield-ai/dop/turbo', label: 'Higgsfield DoP (turbo)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required' },
-  { id: 'higgsfield-ai/dop/lite/first-last-frame', label: 'Higgsfield DoP Lite (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 2, refMode: 'required' },
-  { id: 'higgsfield-ai/dop/standard/first-last-frame', label: 'Higgsfield DoP Standard (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 2, refMode: 'required' },
-  { id: 'higgsfield-ai/dop/turbo/first-last-frame', label: 'Higgsfield DoP Turbo (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 2, refMode: 'required' },
+  { id: 'higgsfield-ai/dop/lite/first-last-frame', label: 'Higgsfield DoP Lite (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required', lastFrame: 'required' },
+  { id: 'higgsfield-ai/dop/standard/first-last-frame', label: 'Higgsfield DoP Standard (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required', lastFrame: 'required' },
+  { id: 'higgsfield-ai/dop/turbo/first-last-frame', label: 'Higgsfield DoP Turbo (first + last frame)', provider: 'higgsfield', priceNote: 'credit based - see gallery', refImages: 1, refMode: 'required', lastFrame: 'required' },
   // Seedance, Kling, Veo, Sora, Hailuo and Wan used to be listed here as
   // Higgsfield resells. None resolved on the tested key. Seedance and Kling
   // reach the studio through Atlas and Fal already; the rest have no route
   // here and listing them only produced a 404 at generation time.
 
   // --- Atlas Cloud ---
+  // Current generation, each entry read off its own model page on atlascloud.ai
+  // on 2026-12-21: id, lengths, resolutions, last-frame support and price.
+  // Prices are the page's headline per-second rate; a higher resolution can bill
+  // more, so treat them as a floor.
+  { id: 'atlas:bytedance/seedance-2.6/image-to-video', label: 'Seedance 2.6 i2v (Atlas), first + last frame', provider: 'atlas', priceNote: 'from $0.2929 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', durations: secondsRange(4, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_1080_SIZES] },
+  { id: 'atlas:bytedance/seedance-2.6/reference-to-video', label: 'Seedance 2.6 ref2v (Atlas), up to 30 refs + audio + video', provider: 'atlas', priceNote: 'from $0.2929 / s', refImages: 30, refAudio: 10, refVideo: 10, refTagStyle: 'venice', durations: secondsRange(4, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_1080_SIZES] },
+  { id: 'atlas:bytedance/seedance-2.5/image-to-video', label: 'Seedance 2.5 i2v (Atlas), first + last frame', provider: 'atlas', priceNote: 'from $0.131 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', durations: secondsRange(4, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_1080_SIZES, ...ATLAS_480_SIZES] },
+  { id: 'atlas:bytedance/seedance-2.5/reference-to-video', label: 'Seedance 2.5 ref2v (Atlas), up to 30 refs + audio + video', provider: 'atlas', priceNote: 'from $0.131 / s', refImages: 30, refAudio: 10, refVideo: 10, refTagStyle: 'venice', durations: secondsRange(4, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_1080_SIZES, ...ATLAS_480_SIZES] },
+  { id: 'atlas:bytedance/seedance-2.5-flash/image-to-video', label: 'Seedance 2.5 Flash i2v (Atlas), first + last frame', provider: 'atlas', priceNote: 'from $0.0787 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', durations: secondsRange(4, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_480_SIZES] },
+  { id: 'atlas:kwaivgi/kling-v4.5-preview/image-to-video', label: 'Kling 4.5 Preview i2v (Atlas), first + last frame, to 45s', provider: 'atlas', priceNote: '$0.0601 / s at 480p, about $0.224 / s at 1080p', refImages: 1, refMode: 'required', lastFrame: 'optional', promptLimit: 52000, durations: secondsRange(3, 45), sizes: [...ATLAS_1080_SIZES, ...ATLAS_480_SIZES] },
+  { id: 'atlas:alibaba/wan-3.0/image-to-video', label: 'Wan 3.0 i2v (Atlas), first + last frame', provider: 'atlas', priceNote: 'from $0.04 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', promptLimit: 20000, durations: secondsRange(2, 30), sizes: [...ATLAS_720_SIZES, ...ATLAS_1080_SIZES, ...ATLAS_480_SIZES] },
+  { id: 'atlas:minimax/h3-fast/image-to-video', label: 'MiniMax H3 Fast i2v (Atlas), first + last frame, 480p drafts', provider: 'atlas', priceNote: '$0.0437 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', durations: secondsRange(5, 15), sizes: ATLAS_480_SIZES },
+
+  // The previous generation, kept so saved projects still resolve.
   // Atlas publishes each model's ranges on its API tab. Seedance 2.0 documents
   // duration 4-15, Seedance 1.5 documents 4-12 — the sets below are a usable
   // subset of those ranges, not the whole integer span.
@@ -229,20 +274,20 @@ export const VIDEO_MODELS = [
   // frame, and requires one, audio can never ride along with it — so the two
   // i2v entries declare no audio capacity and the studio refuses the
   // combination locally instead of letting Atlas fail it a second later.
-  { id: 'atlas:bytedance/seedance-2.0/image-to-video', label: 'Seedance 2.0 i2v (Atlas) — 1 first frame', provider: 'atlas', priceNote: '$0.112 / s', refImages: 1, refMode: 'required', refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
-  { id: 'atlas:bytedance/seedance-2.0-fast/image-to-video', label: 'Seedance 2.0 Fast i2v (Atlas) — 1 first frame', provider: 'atlas', priceNote: '$0.09 / s', refImages: 1, refMode: 'required', refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
+  { id: 'atlas:bytedance/seedance-2.0/image-to-video', label: 'Seedance 2.0 i2v (Atlas) — first + last frame', provider: 'atlas', priceNote: 'from $0.0844 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
+  { id: 'atlas:bytedance/seedance-2.0-fast/image-to-video', label: 'Seedance 2.0 Fast i2v (Atlas) — first + last frame', provider: 'atlas', priceNote: 'from $0.072 / s', refImages: 1, refMode: 'required', lastFrame: 'optional', refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
   //
   // `refVideo` is the same again for clips: Atlas documents `reference_videos`
   // at 1–3 (mp4/mov, 15s total) on the ref2v endpoints, for editing, extension
   // or motion reference. Like audio, a video has to be a URL Atlas can fetch.
-  { id: 'atlas:bytedance/seedance-2.0/reference-to-video', label: 'Seedance 2.0 ref2v (Atlas) — up to 9 references + audio + video', provider: 'atlas', priceNote: '$0.112 / s', refImages: 9, refAudio: 3, refVideo: 3, refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
-  { id: 'atlas:bytedance/seedance-2.0-fast/reference-to-video', label: 'Seedance 2.0 Fast ref2v (Atlas) — up to 9 references + audio + video', provider: 'atlas', priceNote: '$0.09 / s', refImages: 9, refAudio: 3, refVideo: 3, refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
-  { id: 'atlas:bytedance/seedance-2.0/text-to-video', label: 'Seedance 2.0 t2v (Atlas)', provider: 'atlas', priceNote: '$0.112 / s', refImages: 0, durations: ['4', '5', '6', '8', '10', '12', '15'] },
+  { id: 'atlas:bytedance/seedance-2.0/reference-to-video', label: 'Seedance 2.0 ref2v (Atlas) — up to 9 references + audio + video', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 9, refAudio: 3, refVideo: 3, refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
+  { id: 'atlas:bytedance/seedance-2.0-fast/reference-to-video', label: 'Seedance 2.0 Fast ref2v (Atlas) — up to 9 references + audio + video', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 9, refAudio: 3, refVideo: 3, refTagStyle: 'seedance', durations: ['4', '5', '6', '8', '10', '12', '15'] },
+  { id: 'atlas:bytedance/seedance-2.0/text-to-video', label: 'Seedance 2.0 t2v (Atlas)', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 0, durations: ['4', '5', '6', '8', '10', '12', '15'] },
   // Seedance 1.5 Pro's plain image-to-video, id taken verbatim from the cURL
   // sample on its atlascloud.ai model page. It is also the control for the
   // Spicy variant below: if this one runs on a key and Spicy answers
   // "not found", the id is fine and the *variant* is not reachable.
-  { id: 'atlas:bytedance/seedance-v1.5-pro/image-to-video', label: 'Seedance 1.5 Pro i2v (Atlas)', provider: 'atlas', priceNote: '$0.047 / s', refImages: 1, refMode: 'required', durations: ['4', '5', '6', '8', '10', '12'] },
+  { id: 'atlas:bytedance/seedance-v1.5-pro/image-to-video', label: 'Seedance 1.5 Pro i2v (Atlas) — first + last frame', provider: 'atlas', priceNote: 'see atlascloud.ai/pricing', refImages: 1, refMode: 'required', lastFrame: 'optional', durations: ['4', '5', '6', '8', '10', '12'] },
   // Spicy answers `{"code":400,"msg":"not found"}` on the tested key, which is
   // Atlas's reply for a model the caller cannot reach as much as for one that
   // does not exist — the same ambiguity Higgsfield's `model_not_found` has, and
@@ -503,6 +548,9 @@ export function modelCapabilities(type, id) {
     refTagStyle: model?.refTagStyle || null,
     promptLimit: model?.promptLimit ?? null,
     refMode: model?.refMode ?? (maxRefImages > 0 ? 'optional' : 'none'),
+    // 'none' for a custom path too: a closing frame sent to an endpoint that has
+    // no field for it is dropped without a word and billed in full.
+    lastFrame: (type === 'video' && model?.lastFrame) || 'none',
     refVideoMode: model?.refVideoMode ?? (maxRefVideo > 0 ? 'optional' : 'none'),
     refKinds: model?.refKinds ?? null,
     durations: type === 'video' ? (model?.durations || DEFAULT_VIDEO_DURATIONS) : null,
@@ -523,6 +571,11 @@ export function refAudioCapacity(type, id) {
 /** How many reference video clips this model will accept — 0 for most. */
 export function refVideoCapacity(type, id) {
   return modelCapabilities(type, id).maxRefVideo;
+}
+
+/** Every video model that takes a closing frame, in catalog order. */
+export function lastFrameModels() {
+  return VIDEO_MODELS.filter(model => model.lastFrame);
 }
 
 // --- REFERENCE TAGGING -----------------------------------------------------

@@ -34,7 +34,10 @@ export const videoPromptSignature = (group) => JSON.stringify([
   group.excludedImagePaths || [],
   group.usePrePrompt !== false,
   group.usePostPrompt !== false,
-  group.promptOverride ?? null
+  group.promptOverride ?? null,
+  // Only when there is one, so every key made before last frames existed still
+  // matches the group it was made for.
+  ...(group.lastFramePath ? [group.lastFramePath] : [])
 ]);
 
 /** The signature for a group of either kind. Anything not 'image' is a video group. */

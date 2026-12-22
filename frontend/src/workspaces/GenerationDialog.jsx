@@ -13,6 +13,8 @@ import ShotLookChoice from '../looks/ShotLookChoice.jsx';
 import { assetLibraryView } from '../project/views.js';
 import { AssetImage } from '../AssetMedia.jsx';
 import CustomModelPath from '../CustomModelPath.jsx';
+import FrameRibbon from './Frames.jsx';
+import { preflight } from '../project/generationPlan.js';
 import { ModelOptions, ModelPill, SentMediaPanel } from './parts.jsx';
 import { MEDIA_REF_KINDS } from './labels.js';
 
@@ -30,14 +32,14 @@ export default function GenerationDialog({ studio }) {
     generationModal, genModalAttachTags, genModalAutoBare, genModalAutoContext,
     genModalAutoInstructions, genModalAutoOpen, genModalCaret, genModalDecorations, genModalDuration,
     genModalEffectiveOpen, genModalExcludedImages, genModalInputImages, genModalInputRef,
-    genModalModel, genModalOverride, genModalPrompt, genModalRes, genModalSelection, genModalUsePost,
+    genModalLastFrame, genModalModel, genModalOverride, genModalPrompt, genModalRes, genModalSelection, genModalUsePost,
     genModalUsePre, handleAutoGeneratePromptInModal, handleDeselectSentImage,
     handleExcludeReferenceFromShot, handlePinReferenceToShot, handleSetShotLook,
     handleTriggerGeneration, inlineAffix, loadingStates, openProjectImageSelector, postPrompt,
     prePrompt, promptSnippets, referenceImages, resolveShotModelSettings, setGenerationModal,
     setGenModalAttachTags, setGenModalAutoBare, setGenModalAutoContext, setGenModalAutoInstructions,
     setGenModalAutoOpen, setGenModalDecorations, setGenModalDuration, setGenModalEffectiveOpen,
-    setGenModalExcludedImages, setGenModalInputImages, setGenModalModel, setGenModalOverride,
+    setGenModalExcludedImages, setGenModalInputImages, setGenModalLastFrame, setGenModalModel, setGenModalOverride,
     setGenModalRes, setGenModalUsePost, setGenModalUsePre, setImageModel, setVideoModel, shots,
     showToast, updateModalPrompt, videoPostPrompt, videoPrePrompt
   } = studio;
@@ -75,6 +77,20 @@ export default function GenerationDialog({ studio }) {
           .map(id => doc.assetLibrary.find(a => a.id === id))
           .filter(asset => asset && (asset.looks || []).length > 1)
           .map(asset => ({ asset, boundLookId: modalShot?.assetLooks?.[asset.id] || null }));
+        const isVideo = generationModal.type === 'video';
+        const caps = modelCapabilities(generationModal.type, genModalModel);
+        // A model with one image slot starts from that image, so it gets the
+        // ribbon as well as the grid. One that reads references as a pile gets
+        // the grid alone, unless a last frame is set and has to be answered for.
+        const startsFromFrame = isVideo && (caps.maxRefImages === 1 || caps.lastFrame !== 'none' || Boolean(genModalLastFrame));
+        const refusal = genModalModel && preflight({
+          type: generationModal.type,
+          caps,
+          inputImagePaths: preview.inputImagePaths,
+          audioRefs: modalShot?.audioRefs || [],
+          videoRefs: modalShot?.videoRefs || [],
+          lastFramePath: isVideo ? genModalLastFrame : null
+        });
         const tagMarks = scanPromptTags(genModalPrompt, modalLibrary).occurrences.map((occurrence, index) => {
           const slot = occurrence.asset
             ? preview.imageSources.findIndex(source => source.asset && source.asset.id === occurrence.asset.id)
@@ -94,11 +110,11 @@ export default function GenerationDialog({ studio }) {
 
         return (
         <div className="modal-overlay">
-          <div className="modal-window">
+          <div className="modal-window generate-window">
             <div className="modal-header">
               <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {generationModal.type === 'image' ? <ImageIcon size={20} /> : <Film size={20} />}
-                Generate {generationModal.type === 'image' ? 'Image' : 'Video'} Variation for {shots.find(s => s.id === generationModal.shotId)?.name}
+                {generationModal.type === 'image' ? 'New image' : 'New video'} for {modalShot?.name || 'this shot'}
                 {(() => {
                   const shot = shots.find(s => s.id === generationModal.shotId);
                   if (!shot) return null;
@@ -107,12 +123,34 @@ export default function GenerationDialog({ studio }) {
                   return <ModelPill type={generationModal.type} resolved={resolved} />;
                 })()}
               </h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setGenerationModal(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setGenerationModal(null)}>
                 <X size={16} />
               </button>
             </div>
 
             <div className="modal-body">
+              {startsFromFrame && (
+                <FrameRibbon
+                  studio={studio}
+                  shotId={generationModal.shotId}
+                  caps={caps}
+                  first={genModalInputImages[0] || null}
+                  last={genModalLastFrame}
+                  ownFirst={Boolean(genModalInputImages[0])}
+                  onChange={(which, path) => {
+                    if (which === 'lastFrame') { setGenModalLastFrame(path); return; }
+                    setGenModalExcludedImages(prev => prev.filter(entry => entry !== path));
+                    setGenModalInputImages(path ? [path] : []);
+                  }}
+                >
+                  <label className="length-field">
+                    <select className="select-field" aria-label="Length" value={genModalDuration} onChange={(e) => setGenModalDuration(e.target.value)}>
+                      {durationOptions(genModalModel, genModalDuration).map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </label>
+                </FrameRibbon>
+              )}
+
               <div className="auto-prompt-bar">
                 <button
                   type="button"
@@ -126,7 +164,7 @@ export default function GenerationDialog({ studio }) {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ padding: '6px 10px', fontSize: '0.75rem' }}
+                  style={{ fontSize: '13px' }}
                   onClick={() => setGenModalAutoOpen(open => !open)}
                   title="Steer what Auto Prompt is told"
                 >
@@ -140,10 +178,10 @@ export default function GenerationDialog({ studio }) {
 
               {genModalAutoOpen && (
                 <div className="auto-prompt-panel">
-                  <label className="form-label" style={{ fontSize: '0.75rem' }}>Extra instructions for the prompt writer</label>
+                  <label className="form-label" style={{ fontSize: '13px' }}>Extra instructions for the prompt writer</label>
                   <textarea
                     className="input-field"
-                    style={{ minHeight: '64px', fontSize: '0.82rem' }}
+                    style={{ minHeight: '64px', fontSize: '13px' }}
                     value={genModalAutoInstructions}
                     onChange={(e) => setGenModalAutoInstructions(e.target.value)}
                     placeholder="e.g. keep it under 40 words, shoot it from below, no dialogue, lean harder on <Rex>"
@@ -183,9 +221,9 @@ export default function GenerationDialog({ studio }) {
 
               <div className="form-group">
                 <label className="form-label">
-                  Prompt Sent to Model
-                  <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '0.75rem' }}>
-                    everything below goes to the model, colour-coded by where it came from
+                  Prompt
+                  <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '13px' }}>
+                    Colours show where each part came from
                   </span>
                 </label>
                 <PromptEditor
@@ -267,7 +305,7 @@ export default function GenerationDialog({ studio }) {
               {/* Asset tags — click to insert <Tag> into the prompt */}
               {assetLibrary.length > 0 && (
                 <div className="form-group">
-                  <label className="form-label">Insert Asset Tag at the cursor (adds &lt;Tag&gt; + its reference image)</label>
+                  <label className="form-label">Insert an asset and its reference image</label>
                   <div className="snippet-chips-container">
                     {assetLibrary.map(asset => (
                       <button
@@ -285,7 +323,7 @@ export default function GenerationDialog({ studio }) {
               )}
 
               <div className="form-group">
-                <label className="form-label">Insert Prompt Snippet at the cursor</label>
+                <label className="form-label">Insert a snippet</label>
                 <div className="snippet-chips-container">
                   {promptSnippets.map(snip => (
                     <button
@@ -308,7 +346,7 @@ export default function GenerationDialog({ studio }) {
                     {preview.missingTags.length > 0 && (
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px', alignItems: 'center' }}>
                         <AlertTriangle size={12} style={{ color: 'var(--accent)' }} />
-                        <span style={{ fontSize: '0.72rem', color: 'var(--accent)' }}>
+                        <span style={{ fontSize: '13px', color: 'var(--accent)' }}>
                           Undefined tag{preview.missingTags.length === 1 ? '' : 's'}: &lt;{preview.missingTags.join('&gt;, &lt;')}&gt; — add them in Assets or they go through as plain text.
                         </span>
                       </div>
@@ -324,13 +362,13 @@ export default function GenerationDialog({ studio }) {
                     {/* Exactly which images go with the request, in send order. */}
                     <div style={{ marginTop: '12px', border: '1px solid var(--border-light)', borderRadius: '6px', padding: '10px', background: 'rgba(0,0,0,0.18)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 'bold' }}>
+                        <span style={{ fontSize: '13px', fontWeight: 'bold' }}>
                           Images sent with this request
                           <span style={{ marginLeft: '6px', fontWeight: 'normal', color: 'var(--text-dim)' }}>
                             {preview.imageSources.length} of {preview.capacity} slot{preview.capacity === 1 ? '' : 's'}
                           </span>
                         </span>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-muted)' }}>
                           <input
                             type="checkbox"
                             checked={genModalAttachTags}
@@ -341,7 +379,7 @@ export default function GenerationDialog({ studio }) {
                       </div>
 
                       {preview.imageSources.length === 0 ? (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                        <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                           {preview.capacity === 0
                             ? 'This model takes no image input — text only.'
                             : generationModal.type === 'video'
@@ -367,7 +405,7 @@ export default function GenerationDialog({ studio }) {
                                 {/* On a pointer model this badge is not
                                     decoration — it is the name the prompt
                                     calls this image by. */}
-                                <span style={{ position: 'absolute', top: '2px', left: '2px', fontSize: '0.6rem', fontWeight: 'bold', background: entry.token ? 'var(--primary)' : 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '0 4px' }}>
+                                <span style={{ position: 'absolute', top: '2px', left: '2px', fontSize: '13px', fontWeight: 'bold', background: entry.token ? 'var(--primary)' : 'rgba(0,0,0,0.75)', color: '#fff', borderRadius: '3px', padding: '0 4px' }}>
                                   {entry.token || index + 1}
                                 </span>
                                 {/* Pin: turn an automatic or inherited pick into
@@ -376,7 +414,7 @@ export default function GenerationDialog({ studio }) {
                                   <button
                                     type="button"
                                     className="btn btn-secondary"
-                                    style={{ position: 'absolute', bottom: '2px', left: '2px', padding: '1px 4px', fontSize: '0.6rem', zIndex: 3, cursor: 'pointer' }}
+                                    style={{ position: 'absolute', bottom: '2px', left: '2px', padding: '1px 4px', fontSize: '13px', zIndex: 3, cursor: 'pointer' }}
                                     onClick={(e) => { e.stopPropagation(); handlePinReferenceToShot(modalShot.id, entry.refId); }}
                                     title="Pin to this shot"
                                   >
@@ -418,7 +456,7 @@ export default function GenerationDialog({ studio }) {
                               </div>
                               <span
                                 title={`${entry.label} — ${entry.origin}`}
-                                style={{ fontSize: '0.62rem', color: originColor, display: 'block', marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                style={{ fontSize: '13px', color: originColor, display: 'block', marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                               >
                                 {entry.origin === 'primary' ? '' : `${entry.origin} · `}{entry.label}
                               </span>
@@ -428,7 +466,7 @@ export default function GenerationDialog({ studio }) {
                       )}
 
                       {preview.droppedImageSources.length > 0 && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--accent)', marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                        <div style={{ fontSize: '13px', color: 'var(--accent)', marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
                           <AlertTriangle size={11} style={{ marginTop: '2px', flexShrink: 0 }} />
                           <span>
                             Not sent (model takes {preview.capacity}):{' '}
@@ -469,7 +507,7 @@ export default function GenerationDialog({ studio }) {
 
               <div className="control-grid">
                 <div className="form-group">
-                  <label className="form-label">Target Generation Model</label>
+                  <label className="form-label">Model</label>
                   <select
                     className="select-field"
                     value={(generationModal.type === 'image' ? isKnownImageModel(genModalModel) : isKnownVideoModel(genModalModel)) ? genModalModel : 'custom'}
@@ -497,7 +535,7 @@ export default function GenerationDialog({ studio }) {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">{generationModal.type === 'image' ? 'Aspect Ratio' : 'Resolution / Sizing'}</label>
+                  <label className="form-label">{generationModal.type === 'image' ? 'Shape' : 'Size'}</label>
                   <select
                     className="select-field"
                     value={genModalRes}
@@ -572,6 +610,7 @@ export default function GenerationDialog({ studio }) {
 
               {generationModal.type === 'video' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '10px' }}>
+                  {!startsFromFrame && (
                   <div className="form-group" style={{ maxWidth: '200px' }}>
                     <label className="form-label">Duration (seconds)</label>
                     <select
@@ -584,12 +623,13 @@ export default function GenerationDialog({ studio }) {
                       ))}
                     </select>
                   </div>
+                  )}
 
                   <div className="form-group">
                     <label className="form-label">
-                      Input Context ({genModalInputImages.length}/{refImageCapacity('video', genModalModel)})
+                      Images to choose from ({genModalInputImages.length}/{refImageCapacity('video', genModalModel)})
                     </label>
-                    <span className="input-help" style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-dim)', marginBottom: '8px' }}>
+                    <span className="input-help" style={{ display: 'block', fontSize: '13px', color: 'var(--text-dim)', marginBottom: '8px' }}>
                       {refImageCapacity('video', genModalModel) > 1
                         ? 'Pick as many references as this model takes — order matters, slot 1 is the strongest. Leave empty for text-to-video.'
                         : 'Choose an image to guide video generation, or click Add Reference to select a project asset. Leave unselected for Text-to-Video.'}
@@ -650,7 +690,7 @@ export default function GenerationDialog({ studio }) {
                                     <AssetImage path={img.path} alt={img.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                                   </div>
                                   {isSelected && <Check className="generation-reference-check" size={14} style={{ position: 'absolute', top: '4px', right: '4px', background: 'var(--success)', color: '#fff', borderRadius: '50%', padding: '2px' }} />}
-                                  <span style={{ fontSize: '0.65rem', padding: '4px', width: '90%', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', color: 'var(--text-muted)', textAlign: 'center' }}>
+                                  <span style={{ fontSize: '13px', padding: '4px', width: '90%', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', color: 'var(--text-muted)', textAlign: 'center' }}>
                                     <strong style={{ color: img.type === 'ref' ? 'var(--primary)' : 'var(--secondary)' }}>
                                       {img.type === 'ref' ? 'Ref' : 'Var'}
                                     </strong>: {img.name}
@@ -669,7 +709,7 @@ export default function GenerationDialog({ studio }) {
                         style={{ border: '2px dashed var(--border-color)', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', color: 'var(--text-muted)', height: '110px', borderRadius: '6px' }}
                       >
                         <FolderOpen size={16} />
-                        <span style={{ fontSize: '0.65rem' }}>Add Reference</span>
+                        <span style={{ fontSize: '13px' }}>Add Reference</span>
                       </button>
                     </div>
                   </div>
@@ -678,12 +718,10 @@ export default function GenerationDialog({ studio }) {
             </div>
 
             <div className="modal-footer">
+              {refusal && <span className="modal-refusal" role="status">{refusal}</span>}
               <button className="btn btn-secondary" onClick={() => setGenerationModal(null)}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                onClick={handleTriggerGeneration}
-              >
-                <Sparkles size={16} /> Submit to Background Queue
+              <button className="btn btn-primary" disabled={Boolean(refusal) || !genModalModel} onClick={handleTriggerGeneration}>
+                <Sparkles size={16} /> Generate {generationModal.type}
               </button>
             </div>
           </div>

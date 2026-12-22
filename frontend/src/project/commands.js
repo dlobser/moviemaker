@@ -163,6 +163,10 @@ export function createShot(overrides = {}, ctx) {
     lipSyncAudio: null,
     audioRefs: [],
     videoRefs: [],
+    // The frames a video generation starts and ends on. A null first frame
+    // means the shot's selected image, which is what always animated.
+    firstFrame: null,
+    lastFrame: null,
     refExclusions: [],
     assetLooks: {},
     ...overrides
@@ -432,6 +436,7 @@ export function setShotField(state, shotId, field, value, ctx) {
   if (field === 'selectedImage') return selectPath(state, shotId, 'image', value, ctx);
   if (field === 'selectedVideo') return selectPath(state, shotId, 'video', value, ctx);
   if (field === 'lipSyncAudio') return setShotAudio(state, shotId, value, ctx);
+  if (field === 'firstFrame' || field === 'lastFrame') return setShotFrame(state, shotId, field, value, ctx);
   if (field === 'audioRefs' || field === 'videoRefs') return setShotMediaRefs(state, shotId, field, value, ctx);
   if (field === 'imagePrompts' || field === 'videoPrompts') return state; // takes are never written wholesale
   return updateShot(state, shotId, { [field]: value });
@@ -443,6 +448,16 @@ export function setShotAudio(state, shotId, path, ctx) {
   if (!normalizePath(path)) return updateShot(state, shotId, { lipSyncAudio: null });
   const filed = ensureMedia(state, { path, kind: 'audio', origin: { type: 'imported' } }, ctx);
   return updateShot(filed.state, shotId, { lipSyncAudio: filed.mediaId });
+}
+
+/** The image a shot's video starts or ends on, by path or media id; null clears it. */
+export function setShotFrame(state, shotId, field, value, ctx) {
+  if (!['firstFrame', 'lastFrame'].includes(field) || !findShot(state, shotId)) return state;
+  const known = mediaById(state, value);
+  if (known) return known.kind === 'image' ? updateShot(state, shotId, { [field]: known.id }) : state;
+  if (!normalizePath(value)) return updateShot(state, shotId, { [field]: null });
+  const filed = ensureMedia(state, { path: value, kind: 'image', origin: { type: 'imported' } }, ctx);
+  return updateShot(filed.state, shotId, { [field]: filed.mediaId });
 }
 
 /** Replace a shot's reference audio or video list with these paths and URLs, in order. */
@@ -505,6 +520,8 @@ function fileInputs(state, input, c) {
     ? input.inputs
     : [
       ...list(input.inputImagePaths).map(path => ({ role: 'image', path })),
+      // After the others, so slot 1 is still the frame the clip starts from.
+      ...(input.lastFramePath ? [{ role: 'image', path: input.lastFramePath, via: { kind: 'frame', position: 'last' } }] : []),
       ...list(input.audioInputs).map(path => ({ role: 'audio', path })),
       ...list(input.videoInputs).map(path => ({ role: 'video', path }))
     ];
@@ -546,6 +563,7 @@ function fileRecipe(state, kind, input, c) {
   };
   const primaryImagePaths = list(source.primaryImagePaths).map(normalizePath).filter(Boolean);
   const excludedImagePaths = list(source.excludedImagePaths).map(normalizePath).filter(Boolean);
+  const lastFramePath = kind === 'video' ? normalizePath(source.lastFramePath) || null : null;
   const recipe = {
     rawPrompt: text(source.rawPrompt),
     prompt: text(input.prompt ?? source.prompt),
@@ -559,7 +577,8 @@ function fileRecipe(state, kind, input, c) {
     attachTaggedImages: source.attachTaggedImages !== false,
     usePrePrompt: source.usePrePrompt !== false,
     usePostPrompt: source.usePostPrompt !== false,
-    extra: isObject(source.extra) ? source.extra : {}
+    extra: isObject(source.extra) ? source.extra : {},
+    ...(lastFramePath ? { lastFrameInput: toIds([lastFramePath])[0] || null } : {})
   };
   // The signature is taken over the same fields, in the same spelling, that
   // the group view rebuilds, so a rerun of a recipe finds its own group.
@@ -573,7 +592,8 @@ function fileRecipe(state, kind, input, c) {
     excludedImagePaths,
     usePrePrompt: recipe.usePrePrompt,
     usePostPrompt: recipe.usePostPrompt,
-    promptOverride: recipe.promptOverride
+    promptOverride: recipe.promptOverride,
+    lastFramePath
   });
   return { state: next, recipe, signature };
 }

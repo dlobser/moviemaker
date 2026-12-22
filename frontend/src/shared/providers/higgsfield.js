@@ -68,7 +68,7 @@ export function buildHiggsfieldImageRequest(modelPath, { prompt, resolution, ima
   return { modelId, input };
 }
 
-export function buildHiggsfieldVideoRequest(modelPath, { prompt, resolution, duration, imageUrls = [] }) {
+export function buildHiggsfieldVideoRequest(modelPath, { prompt, resolution, duration, imageUrls = [], lastImageUrl = null }) {
   // `dop/preview` was the old default and no longer resolves; standard is the
   // current mid-tier and the one the catalog now leads with.
   const modelId = modelPath === 'higgsfield' ? 'higgsfield-ai/dop/standard' : modelPath;
@@ -79,7 +79,8 @@ export function buildHiggsfieldVideoRequest(modelPath, { prompt, resolution, dur
   };
   if (imageUrls.length > 0) {
     input.image_url = imageUrls[0];
-    input.input_images = imageUrls;
+    // The first-last-frame endpoints read the pair from this list, in order.
+    input.input_images = lastImageUrl ? [imageUrls[0], lastImageUrl] : imageUrls;
   }
   return { modelId, input };
 }
@@ -117,9 +118,10 @@ export async function generateImage({ modelPath, prompt, resolution, inputImageP
   return ctx.saveRemote(url, 'img', '.png');
 }
 
-export async function generateVideo({ modelPath, prompt, resolution, duration, inputImagePaths }, ctx) {
+export async function generateVideo({ modelPath, prompt, resolution, duration, inputImagePaths, lastImagePath = null }, ctx) {
   const imageUrls = await higgsfieldImageUrls(inputImagePaths, ctx);
-  const { modelId, input } = buildHiggsfieldVideoRequest(modelPath, { prompt, resolution, duration, imageUrls });
+  const [lastImageUrl = null] = lastImagePath ? await higgsfieldImageUrls([lastImagePath], ctx) : [];
+  const { modelId, input } = buildHiggsfieldVideoRequest(modelPath, { prompt, resolution, duration, imageUrls, lastImageUrl });
   const result = await callHiggsfieldModel(modelId, input, ctx);
   const url = result.video?.url || result.videos?.[0]?.url;
   if (!url) throw new Error('No video returned from Higgsfield.');

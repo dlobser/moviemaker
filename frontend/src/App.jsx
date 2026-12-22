@@ -34,11 +34,13 @@ import { migrateProjectV2 } from './schema/migrateV2.js';
 import { SCHEMA_VERSION, describeProblems, validateProject } from './schema/validate.js';
 import { normalizePath } from './schema/paths.js';
 import * as commands from './project/commands.js';
+import { preflight, videoPrimaryPaths } from './project/generationPlan.js';
 import * as jobRecovery from './project/jobRecovery.js';
 import {
   assetSaveImpact, defaultLookImpact, deleteLookImpact, lookUsage, nextLookName, normalizeAssetDraft, shotLookImpact
 } from './project/assetImpact.js';
 import { mergeProject } from './project/merge.js';
+import { mergeEdits } from './project/threeWay.js';
 import { findShot as findDocShot, lookFor, mediaByPath, mediaPath } from './project/selectors.js';
 import {
   assetLibraryView, assetView, assignmentsView, galleryView, jobsView, referencesView, scenesView
@@ -406,6 +408,7 @@ export default function App() {
 
   const [genModalPrompt, setGenModalPrompt] = useState('');
   const [genModalInputImages, setGenModalInputImages] = useState([]);
+  const [genModalLastFrame, setGenModalLastFrame] = useState(null);
   const [genModalDuration, setGenModalDuration] = useState('5');
   const [genModalModel, setGenModalModel] = useState('');
   const [genModalRes, setGenModalRes] = useState('');
@@ -600,6 +603,7 @@ export default function App() {
       const state = await res.json();
       baselineRef.current = adoptBaseline(baselineRef.current, res, null);
       setSaveBlock(null);
+      syncedRef.current = state;
       adoptLoadedFile(state);
       if (!quiet) lastRevisionSeenRef.current = baselineRef.current.revision;
       return true;
@@ -1024,6 +1028,8 @@ export default function App() {
     if (pending && !pending.written && !pending.accepted && !upgrade) return false;
     const converting = Boolean(pending && !pending.written);
 
+    savingRef.current += 1;
+    unsavedRef.current = false;
     try {
       const payload = buildStatePayload(document || docRef.current, extra);
       if (import.meta.env?.DEV) {
@@ -1042,6 +1048,7 @@ export default function App() {
       if (res.ok) {
         baselineRef.current = adoptBaseline(baselineRef.current, res, data);
         lastRevisionSeenRef.current = baselineRef.current.revision;
+        syncedRef.current = payload;
         if (saveBlockRef.current) setSaveBlock(null);
         flushLedgerForget(payload);
         if (converting) {
@@ -1059,6 +1066,8 @@ export default function App() {
         return true;
       }
 
+      unsavedRef.current = true;
+      if (data.reason === 'stale' && !force && !pending && await mergeWithFile()) return true;
       console.warn('[state] save refused:', data);
       setSaveBlock({
         reason: data.reason || 'refused',
@@ -1067,7 +1076,50 @@ export default function App() {
       });
       return false;
     } catch (err) {
+      unsavedRef.current = true;
       console.error('Error saving state:', err);
+      return false;
+    } finally {
+      savingRef.current -= 1;
+    }
+  };
+
+  /**
+   * This window and another writer (an MCP tool, usually) both changed the
+   * project since they last agreed. Put the two together and save that. Answers
+   * false, leaving the banner to ask, when there is no common ancestor to merge
+   * from, the result would not be a sound document, or it moved on yet again.
+   */
+  const mergeWithFile = async () => {
+    try {
+      const res = await apiFetch('/api/state');
+      if (!res.ok) return false;
+      const theirs = await res.json();
+      const base = syncedRef.current;
+      const current = Number(theirs.schemaVersion) === SCHEMA_VERSION && Number(base?.schemaVersion) === SCHEMA_VERSION;
+      const baseline = adoptBaseline(baselineRef.current, res, null);
+      if (!current || baseline.target !== baselineRef.current.target) return false;
+
+      const merged = mergeEdits(base, buildStatePayload(), theirs);
+      if (validateProject(merged).length > validateProject(theirs).length) return false;
+      const saved = await apiFetch('/api/state', { method: 'POST', headers: saveHeaders(baseline), body: JSON.stringify(merged) });
+      if (!saved.ok) return false;
+      baselineRef.current = adoptBaseline(baseline, saved, await saved.json().catch(() => null));
+      lastRevisionSeenRef.current = baselineRef.current.revision;
+      // Anything typed while that was on its way is merged in once more, and
+      // goes out with the next autosave.
+      const latest = mergeEdits(base, buildStatePayload(), merged);
+      syncedRef.current = merged;
+      unsavedRef.current = false;
+      const view = { sceneId: activeSceneRef.current, shotId: activeShotRef.current };
+      skipHistoryRef.current = true;
+      adoptedRef.current = JSON.stringify(latest) === JSON.stringify(merged);
+      applyLoadedState(latest, { resetHistory: false, recoverJobs: true });
+      setActiveSceneId(view.sceneId);
+      setActiveShotId(view.shotId);
+      return true;
+    } catch (err) {
+      console.error('Could not merge with the file:', err);
       return false;
     }
   };
@@ -1109,10 +1161,47 @@ export default function App() {
    * has written. A cheap revision check on focus turns that into a banner
    * before the next keystroke rather than after it.
    */
+  const unsavedRef = useRef(false);        // a change here has not reached the file yet
+  const savingRef = useRef(0);             // saves on the wire
+  const syncedRef = useRef(null);          // the document as this window and the file last agreed on it
+  const adoptedRef = useRef(false);        // the next change is a file just read, not an edit
+
+  /**
+   * Take what another writer put in the file, when nothing here would be lost.
+   *
+   * The MCP tools write the same file this window holds. With no edit waiting
+   * there is no decision for the user to make, so the change just appears; with
+   * one, the banner asks as it always has. The shot being looked at stays put.
+   */
+  const adoptExternalChange = async () => {
+    const seen = { sceneId: activeSceneRef.current, shotId: activeShotRef.current };
+    skipHistoryRef.current = true;
+    adoptedRef.current = true;
+    const ok = await fetchProjectState({ quiet: true });
+    if (!ok) { adoptedRef.current = false; return; }
+    const scene = (docRef.current.scenes || []).find(entry => (entry.shots || []).some(shot => shot.id === seen.shotId));
+    if (scene) {
+      setActiveSceneId(scene.id);
+      setActiveShotId(seen.shotId);
+    }
+  };
+
+  const externalCheckRef = useRef();
+  externalCheckRef.current = adoptExternalChange;
+  const activeSceneRef = useRef(null);
+  const activeShotRef = useRef(null);
+  activeSceneRef.current = activeSceneId;
+  activeShotRef.current = activeShotId;
+
   useEffect(() => {
     if (isStatic()) return undefined;
+    let checking = false;
     const check = async () => {
-      if (document.hidden || !baselineRef.current.loaded) return;
+      if (checking || document.hidden || !baselineRef.current.loaded || saveBlockRef.current) return;
+      checking = true;
+      try { await look(); } finally { checking = false; }
+    };
+    const look = async () => {
       try {
         const res = await apiFetch('/api/state/revision');
         if (!res.ok) {
@@ -1121,7 +1210,15 @@ export default function App() {
           return;
         }
         const data = await res.json();
+        if (savingRef.current > 0) return; // our own write, not yet acknowledged
         if (data.revision && data.revision !== baselineRef.current.revision) {
+          const upgrade = schemaUpgradeRef.current;
+          // An edit waiting here goes out in a moment, and that save merges.
+          if (data.target === baselineRef.current.target && unsavedRef.current && !upgrade) return;
+          if (data.target === baselineRef.current.target && !(upgrade && !upgrade.written)) {
+            await externalCheckRef.current();
+            return;
+          }
           setSaveBlock({
             reason: data.target !== baselineRef.current.target ? 'target-changed' : 'stale',
             message: 'The project file changed on disk.',
@@ -1132,7 +1229,9 @@ export default function App() {
     };
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check);
+    const timer = setInterval(check, 1500);
     return () => {
+      clearInterval(timer);
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
@@ -1189,6 +1288,15 @@ export default function App() {
     // writing it — that state is the built-in placeholder, not this film.
     if (doc.scenes.length === 0) return undefined;
     if (!baselineRef.current.loaded) return undefined;
+    // A file just read in from another writer is not an edit. Saving it back
+    // would move the revision, and two open windows would then take turns
+    // reloading each other's copy for ever.
+    if (adoptedRef.current) {
+      adoptedRef.current = false;
+      recordHistory();
+      return undefined;
+    }
+    unsavedRef.current = true;
     const timer = setTimeout(() => saveStateRef.current(), 600);
     return () => clearTimeout(timer);
     // The job log and the run snapshots are deliberately absent: they ride
@@ -1475,8 +1583,9 @@ export default function App() {
     // preview never promises more than will be uploaded.
     setGenModalInputImages((type === 'image'
       ? shotReferencePaths(shot)
-      : (shot.selectedImage ? [shot.selectedImage] : [])
+      : videoPrimaryPaths(shot)
     ).slice(0, refImageCapacity(type, startingModel)));
+    setGenModalLastFrame(type === 'video' ? shot.lastFrame || null : null);
     setGenModalDuration(videoDuration);
     setGenModalExcludedImages([]);
     setGenModalUsePre(true);
@@ -1521,11 +1630,15 @@ export default function App() {
         if (type === 'video' && found.duration) setGenModalDuration(found.duration);
         // Video groups saved before video took more than one image carry a lone
         // `imageInput`; reading it as a one-element list reproduces them exactly.
-        setGenModalInputImages(
-          found.primaryImagePaths
+        const savedInputs = found.primaryImagePaths
           || found.inputImagePaths
-          || (found.imageInput ? [found.imageInput] : [])
-        );
+          || (found.imageInput ? [found.imageInput] : []);
+        // Groups from before the last frame had a slot of its own carry the
+        // pair as two plain inputs.
+        const pair = type === 'video' && !found.lastFramePath && savedInputs.length === 2
+          && modelCapabilities('video', found.model).lastFrame === 'required';
+        setGenModalInputImages(pair ? savedInputs.slice(0, 1) : savedInputs);
+        setGenModalLastFrame(pair ? savedInputs[1] : found.lastFramePath || null);
       }
     } else {
       const draftField = type === 'image' ? 'draftImagePrompt' : 'draftVideoPrompt';
@@ -1798,6 +1911,7 @@ export default function App() {
       resolution: genModalRes,
       duration: genModalDuration,
       primaryImagePaths: genModalInputImages,
+      lastFramePath: genModalLastFrame,
       attachTaggedImages: genModalAttachTags,
       excludedImagePaths: genModalExcludedImages,
       usePrePrompt: genModalUsePre,
@@ -1817,7 +1931,9 @@ export default function App() {
     // so a generation lands in the right gallery regardless of where it started.
     rawPrompt, model, resolution, duration: requestedDuration,
     primaryImagePaths = [], attachTaggedImages = null,
-    excludedImagePaths = [], usePrePrompt = true, usePostPrompt = true, promptOverride = null
+    excludedImagePaths = [], usePrePrompt = true, usePostPrompt = true, promptOverride = null,
+    // Left out, a video ends on whatever last frame its shot has set.
+    lastFramePath: requestedLastFrame
   }) => {
     // Read fresh: a batch or a dream calls this long after the render whose
     // closure it was created in.
@@ -1856,57 +1972,23 @@ export default function App() {
       showToast(`Prompt is ${composed.promptOverflow.length} characters — ${caps.label} documents a limit of ${composed.promptOverflow.limit}. Sent anyway; expect the provider to reject or truncate it.`, 'warning');
     }
 
-    // A model that cannot run without an input image fails here, locally,
-    // before any request is billed.
-    if (caps.refMode === 'required' && composed.inputImagePaths.length === 0) {
-      const error = `${caps.label} requires at least one input reference image. Please add a reference image to this shot first.`;
-      patchJob(jobId, { status: 'failed', error });
-      showToast(error, 'error');
-      return { ok: false, error };
-    }
+    // Reference audio and video belong to the shot rather than to a prompt
+    // recipe: they are part of what the shot is, so every video generation of
+    // it carries them. The last frame is the recipe's, because moving it makes
+    // a different clip.
+    const audioRefs = type === 'video' ? ((shotNow || {}).audioRefs || []).filter(Boolean) : [];
+    const videoRefs = type === 'video' ? ((shotNow || {}).videoRefs || []).filter(Boolean) : [];
+    const lastFramePath = type === 'video'
+      ? (requestedLastFrame !== undefined ? requestedLastFrame : shotNow?.lastFrame) || null
+      : null;
 
-    // Reference audio belongs to the shot rather than to a prompt recipe: it is
-    // part of what the shot sounds like, so every video generation of that shot
-    // carries it. Only a video job can, and only some models will.
-    const audioRefs = type === 'video'
-      ? ((shotNow || {}).audioRefs || []).filter(Boolean)
-      : [];
-    // Where a clip may live depends on the host — Fal uploads a local file for
-    // you, Atlas needs it already reachable — so the adapters judge that and
-    // say which is wrong. Only the count is decidable from here.
-    if (audioRefs.length > (caps.maxRefAudio || 0)) {
-      const error = caps.maxRefAudio
-        ? `${caps.label} takes at most ${caps.maxRefAudio} reference audio clip${caps.maxRefAudio === 1 ? '' : 's'}, and this shot has ${audioRefs.length}.`
-        : `${caps.label} does not take reference audio, and this shot has ${audioRefs.length}. `
-          + `Only the Seedance 2.0 reference-to-video models do — an image-to-video endpoint treats your still as a `
-          + `first frame, and Atlas will not combine a first frame with reference media. Switch the shot to ref2v, or remove the audio.`;
-      patchJob(jobId, { status: 'failed', error });
-      showToast(error, 'error');
-      return { ok: false, error };
-    }
-
-    // Reference video is the same idea — clips the shot borrows motion, a
-    // camera move or a subject from — and only the reference-to-video
-    // endpoints take it.
-    const videoRefs = type === 'video'
-      ? ((shotNow || {}).videoRefs || []).filter(Boolean)
-      : [];
-    if (videoRefs.length > (caps.maxRefVideo || 0)) {
-      const error = caps.maxRefVideo
-        ? `${caps.label} takes at most ${caps.maxRefVideo} reference video clip${caps.maxRefVideo === 1 ? '' : 's'}, and this shot has ${videoRefs.length}.`
-        : `${caps.label} does not take reference video, and this shot has ${videoRefs.length}. `
-          + `Only the reference-to-video endpoints do — Seedance 2.0 ref2v on Atlas or Fal, or Wan 2.6 ref2v on Fal. `
-          + `Switch the shot to one of those, or remove the clips.`;
-      patchJob(jobId, { status: 'failed', error });
-      showToast(error, 'error');
-      return { ok: false, error };
-    }
-    // Wan's reference endpoint has nothing to generate from without a clip.
-    if (type === 'video' && caps.refVideoMode === 'required' && videoRefs.length === 0) {
-      const error = `${caps.label} generates from reference videos and this shot has none. Add one to three clips to the shot's video refs first.`;
-      patchJob(jobId, { status: 'failed', error });
-      showToast(error, 'error');
-      return { ok: false, error };
+    // Everything that would be refused, or billed for the wrong thing, fails
+    // here before a request goes out. Shared with the MCP tools.
+    const refusal = preflight({ type, caps, inputImagePaths: composed.inputImagePaths, audioRefs, videoRefs, lastFramePath });
+    if (refusal) {
+      patchJob(jobId, { status: 'failed', error: refusal });
+      showToast(refusal, 'error');
+      return { ok: false, error: refusal };
     }
 
     // The shot's length is the director's number; the model offers what it
@@ -1935,7 +2017,8 @@ export default function App() {
       usePrePrompt,
       usePostPrompt,
       promptOverride,
-      providerFamily
+      providerFamily,
+      ...(lastFramePath ? { lastFramePath } : {})
     };
 
     // Which look of every tagged asset this generation used, and that look's
@@ -2094,6 +2177,7 @@ export default function App() {
       inputImagePaths: imageUrlsToSend,
       audioInputs,
       videoInputs,
+      lastFramePath: recipe.lastFramePath || null,
       assetRevisions: meta
     };
     beginLiveJob(jobId);
@@ -2109,6 +2193,7 @@ export default function App() {
           imageUrls: imageUrlsToSend,
           audioUrls: audioInputs,
           videoUrls: videoInputs,
+          lastImageUrl: recipe.lastFramePath || null,
           resolution: resOption,
           duration: duration,
           destination: shotDestination(shotId, 'video'),
@@ -2335,7 +2420,7 @@ export default function App() {
     // everything regardless.
     const primaryImagePaths = isImage
       ? shotReferencePaths(shot)
-      : (shot.selectedImage ? [shot.selectedImage] : []);
+      : videoPrimaryPaths(shot);
 
     return submitGenerationJob({
       type,
@@ -2423,7 +2508,7 @@ export default function App() {
       resolution: group.resolution,
       duration: group.duration,
       primaryImagePaths: type === 'video'
-        ? (shot.selectedImage ? [shot.selectedImage] : [])
+        ? videoPrimaryPaths(shot)
         : (group.primaryImagePaths || []),
       attachTaggedImages: group.attachTaggedImages !== false,
       excludedImagePaths: group.excludedImagePaths || [],
@@ -3856,13 +3941,13 @@ export default function App() {
                   )}
                   {summary.alreadyPlaced > 0 && <> {summary.alreadyPlaced} are already in place.</>}
                 </p>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                   Files are moved, never copied or deleted, and a forwarding record is kept — so
                   checkpoints and auto-backups taken before this still open with their images intact.
                 </p>
 
                 <div style={{ maxHeight: '260px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '8px' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem', fontFamily: 'monospace' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', fontFamily: 'monospace' }}>
                     <tbody>
                       {preview.map(move => (
                         <tr key={move.from} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -3875,7 +3960,7 @@ export default function App() {
                   </table>
                 </div>
                 {moves > preview.length && (
-                  <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     …and {moves - preview.length} more.
                   </span>
                 )}
@@ -4128,7 +4213,7 @@ export default function App() {
         model: resolved.model,
         resolution: resolved.resolution,
         duration: resolved.duration || videoDuration,
-        primaryImagePaths: isImage ? shotReferencePaths(shot) : (shot.selectedImage ? [shot.selectedImage] : []),
+        primaryImagePaths: isImage ? shotReferencePaths(shot) : videoPrimaryPaths(shot),
         attachTaggedImages: isImage ? attachTagsForImages : attachTagsForVideos
       });
     };
@@ -4224,7 +4309,7 @@ export default function App() {
         label: 'Generate shot videos',
         candidates: () => freshShots().filter(({ shot }) => (
           pipelineFnsRef.current.resolveShotPrompt(shot, 'video').trim()
-          && shot.selectedImage
+          && (shot.selectedImage || shot.firstFrame)
           && !(shot.videoPrompts || []).some(p => (p.outputs || []).length > 0)
         )),
         run: submitShot('video'),
@@ -5672,18 +5757,76 @@ export default function App() {
    * anything the named galleries never learned about — so it has to be current
    * rather than whatever was fetched the last time some other dialog needed it.
    */
-  const openMediaPicker = (shotId, kind) => {
-    setMediaPicker({ shotId, kind });
+  const openMediaPicker = (shotId, kind, { field = null, current = null, onPick = null } = {}) => {
+    setMediaPicker({ shotId, kind, field, current, onPick });
     if (kind === 'image') fetchProjectImages();
   };
 
   const handlePickShotMedia = (path) => {
     if (!mediaPicker) return;
-    const { shotId, kind } = mediaPicker;
-    const field = kind === 'video' ? 'selectedVideo' : 'selectedImage';
+    const { shotId, kind, onPick } = mediaPicker;
+    if (onPick) {
+      onPick(path);
+      setMediaPicker(null);
+      return;
+    }
+    const field = mediaPicker.field || (kind === 'video' ? 'selectedVideo' : 'selectedImage');
     handleUpdateShotField(shotId, field, path);
     setMediaPicker(null);
     showToast(`${kind === 'video' ? 'Clip' : 'Image'} set${path ? '' : ' — slot cleared'}.`, 'success');
+  };
+
+  /**
+   * The frame the neighbouring shot offers, so two shots meet on one image: the
+   * end of the previous clip for a first frame, the start of the next shot for
+   * a last frame. Resolves to a project path, or null after saying why not.
+   */
+  const neighbourFrame = async (shotId, field) => {
+    const index = shots.findIndex(s => s.id === shotId);
+    const other = shots[field === 'firstFrame' ? index - 1 : index + 1];
+    if (index < 0 || !other) {
+      showToast(field === 'firstFrame' ? 'There is no shot before this one.' : 'There is no shot after this one.', 'warning');
+      return null;
+    }
+    if (field === 'lastFrame') {
+      const start = other.firstFrame || other.selectedImage;
+      if (!start) showToast(`${other.name || 'The next shot'} has no image to end on yet.`, 'warning');
+      return start || null;
+    }
+    if (!other.selectedVideo) {
+      if (!other.lastFrame) showToast(`${other.name || 'The previous shot'} has no clip or last frame yet.`, 'warning');
+      return other.lastFrame || null;
+    }
+    setLoadingStates(prev => ({ ...prev, capture: true }));
+    try {
+      const path = await captureLastFrame(other.selectedVideo);
+      addToLibrary({
+        path, kind: 'image', name: `${other.name || 'Shot'} last frame`, notes: '',
+        origin: { type: 'captured', sourceMediaId: mediaByPath(docRef.current, other.selectedVideo)?.id || null, atSec: null }
+      });
+      return path;
+    } catch (err) {
+      showToast(`Could not read the end of that clip: ${err.message}`, 'error');
+      return null;
+    } finally {
+      setLoadingStates(prev => ({ ...prev, capture: false }));
+    }
+  };
+
+  /** Bring an image from disk into the project; resolves to its path, or null after saying why not. */
+  const uploadFrame = async (file) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await apiFetch('/api/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'the upload was refused');
+      addToLibrary({ path: data.filePath, kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), notes: '', origin: { type: 'imported' } });
+      return data.filePath;
+    } catch (err) {
+      showToast(`Could not add that image: ${err.message}`, 'error');
+      return null;
+    }
   };
 
   const handleSetSelect = (galleryType, assetPath) => {
@@ -5890,7 +6033,7 @@ export default function App() {
     editorLookUsage, gatherAssetContext, generationModal, genModalAttachTags, genModalAutoBare,
     genModalAutoContext, genModalAutoInstructions, genModalAutoOpen, genModalCaret,
     genModalDecorations, genModalDuration, genModalEffectiveOpen, genModalExcludedImages,
-    genModalInputImages, genModalInputRef, genModalModel, genModalOverride, genModalPrompt,
+    genModalInputImages, genModalInputRef, genModalLastFrame, setGenModalLastFrame, neighbourFrame, uploadFrame, genModalModel, genModalOverride, genModalPrompt,
     genModalRes, genModalSelection, genModalUsePost, genModalUsePre, handleAddLook,
     handleAddMediaRef, handleAddPathToBoard, handleAddScene, handleAddShot,
     handleApplyGeneratedScript, handleAssetImageUpload, handleAudioUpload,
@@ -5971,12 +6114,12 @@ export default function App() {
           className="glass-panel"
           style={{
             margin: '12px 24px 0', padding: '10px 14px', display: 'flex', alignItems: 'center',
-            gap: '12px', flexWrap: 'wrap', background: 'rgba(139,92,246,0.08)',
+            gap: '12px', flexWrap: 'wrap', background: 'var(--mark-soft)',
             border: '1px solid var(--border-light)'
           }}
         >
           <AlertTriangle size={15} style={{ flexShrink: 0, color: 'var(--accent)' }} />
-          <span style={{ flex: 1, minWidth: '260px', fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+          <span style={{ flex: 1, minWidth: '260px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
             {folderNotice === 'unsupported' ? (
               <>
                 This browser can't open local folders, so nothing can be saved. MovieMaker keeps projects as
@@ -5996,14 +6139,14 @@ export default function App() {
             )}
           </span>
           {folderNotice === 'reconnect' && (
-            <button className="btn btn-primary" style={{ fontSize: '0.78rem', padding: '5px 12px' }} onClick={handleReconnectFolder}>
+            <button className="btn btn-primary" style={{ fontSize: '13px', }} onClick={handleReconnectFolder}>
               <FolderOpen size={13} /> Reconnect
             </button>
           )}
           {folderNotice !== 'unsupported' && (
             <button
               className={folderNotice === 'reconnect' ? 'btn btn-secondary' : 'btn btn-primary'}
-              style={{ fontSize: '0.78rem', padding: '5px 12px' }}
+              style={{ fontSize: '13px', padding: '5px 12px' }}
               disabled={loadingStates.project}
               onClick={() => adoptStaticProject()}
             >
@@ -6118,7 +6261,7 @@ export default function App() {
           <div className="modal-window" style={{ maxWidth: '600px', width: '90%', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><FolderOpen size={20} /> Select Image from Project Assets</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setProjectImagesSelector(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setProjectImagesSelector(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -6142,7 +6285,7 @@ export default function App() {
                       <div className="media-thumb-container" style={{ height: '90px', background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <AssetImage path={img.path} alt={img.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                       </div>
-                      <div className="media-info" style={{ padding: '6px', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={img.name}>
+                      <div className="media-info" style={{ padding: '6px', fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={img.name}>
                         {img.name}
                       </div>
                     </div>
@@ -6212,7 +6355,7 @@ export default function App() {
           <div className="modal-window" style={{ maxWidth: '600px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>View {viewingPromptText.type} Generation Prompt</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setViewingPromptText(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setViewingPromptText(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -6225,11 +6368,11 @@ export default function App() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label className="form-label" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Model / Provider</label>
+                  <label className="form-label" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Model / Provider</label>
                   <div style={{ fontSize: '0.85rem', color: '#fff' }}>{viewingPromptText.model}</div>
                 </div>
                 <div>
-                  <label className="form-label" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Resolution</label>
+                  <label className="form-label" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Resolution</label>
                   <div style={{ fontSize: '0.85rem', color: '#fff' }}>{viewingPromptText.resolution}</div>
                 </div>
               </div>
@@ -6258,7 +6401,7 @@ export default function App() {
           <div className="modal-window" style={{ maxWidth: '440px', width: '95%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Frame Captured</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={handleFrameChoiceLibraryOnly}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={handleFrameChoiceLibraryOnly}>
                 <X size={16} />
               </button>
             </div>

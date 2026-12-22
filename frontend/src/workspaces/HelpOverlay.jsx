@@ -22,7 +22,7 @@ export default function HelpOverlay({ studio }) {
           <div className="modal-window" style={{ maxWidth: '750px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><HelpCircle size={20} /> Help & Import Guide</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -63,7 +63,7 @@ export default function HelpOverlay({ studio }) {
                   <label className="form-label">Source material (optional — embedded into the prompt)</label>
                   <textarea
                     className="input-field"
-                    style={{ minHeight: '120px', fontSize: '0.82rem' }}
+                    style={{ minHeight: '120px', fontSize: '13px' }}
                     value={llmPromptSource}
                     onChange={(e) => setLlmPromptSource(e.target.value)}
                     placeholder="Paste your screenplay, treatment or rough shot list here..."
@@ -73,7 +73,7 @@ export default function HelpOverlay({ studio }) {
                 <textarea
                   readOnly
                   className="input-field"
-                  style={{ fontFamily: 'monospace', fontSize: '0.72rem', minHeight: '220px', width: '100%', background: 'rgba(0,0,0,0.3)', color: '#a8ffb2' }}
+                  style={{ fontFamily: 'monospace', fontSize: '13px', minHeight: '220px', width: '100%', background: 'rgba(0,0,0,0.3)', color: '#a8ffb2' }}
                   value={buildLlmImportPrompt({ assetLibrary, sourceMaterial: llmPromptSource, intro: promptText(promptSettings, 'importIntro') })}
                 />
 

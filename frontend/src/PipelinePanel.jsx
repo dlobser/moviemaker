@@ -37,7 +37,7 @@ export default function PipelinePanel({
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Zap size={20} /> Pipeline — one-button generate
           </h2>
-          <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={onClose}>
+          <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={onClose}>
             <X size={16} />
           </button>
         </div>
@@ -47,7 +47,7 @@ export default function PipelinePanel({
             <div className="form-group">
               <label className="form-label">
                 Idea
-                <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '0.75rem' }}>
+                <span style={{ marginLeft: '8px', fontWeight: 'normal', color: 'var(--text-dim)', fontSize: '13px' }}>
                   the project is empty — describe the film and the script stage writes it
                 </span>
               </label>
@@ -87,7 +87,7 @@ export default function PipelinePanel({
                   <span style={{ flex: 1 }}>{stage.label}</span>
 
                   {row && !skipped && (
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                       {row.count} candidate{row.count === 1 ? '' : 's'}
                       {row.knownCost > 0 ? ` · ~$${row.knownCost.toFixed(2)}` : ''}
                       {row.creditRuns > 0 ? ` · ${row.creditRuns} credit-priced` : ''}
@@ -96,7 +96,7 @@ export default function PipelinePanel({
 
                   {stageRun && stageRun.status !== 'pending' && (
                     <span style={{
-                      fontSize: '0.72rem', fontWeight: 600,
+                      fontSize: '13px', fontWeight: 600,
                       color: stageRun.status === 'running' ? 'var(--primary)'
                         : stageRun.failed?.length ? 'var(--warning, #f59e0b)'
                         : stageRun.status === 'done' ? 'var(--success)' : 'var(--text-dim)'
@@ -113,7 +113,7 @@ export default function PipelinePanel({
           </div>
 
           {estimate && (
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
               Estimated: {knownTotal > 0 ? `~$${knownTotal.toFixed(2)} at published rates` : 'no flat-priced work'}
               {creditTotal > 0 ? `, plus ${creditTotal} credit-priced run${creditTotal === 1 ? '' : 's'}` : ''}.
               <span style={{ color: 'var(--text-dim)' }}> Candidates re-derive from project state — rerunning after a stop only does what is still missing.</span>
@@ -121,7 +121,7 @@ export default function PipelinePanel({
           )}
 
           {runState?.stageStates && Object.values(runState.stageStates).some(s => s.failed?.length) && (
-            <div style={{ fontSize: '0.75rem', color: 'var(--warning, #f59e0b)' }}>
+            <div style={{ fontSize: '13px', color: 'var(--warning, #f59e0b)' }}>
               {Object.entries(runState.stageStates)
                 .filter(([, s]) => s.failed?.length)
                 .map(([id, s]) => `${id}: ${s.failed.map(f => `${f.id} (${f.error})`).join(', ')}`)

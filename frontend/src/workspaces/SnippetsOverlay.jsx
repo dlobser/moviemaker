@@ -19,7 +19,7 @@ export default function SnippetsOverlay({ studio }) {
           <div className="modal-window" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><MessageSquare size={20} /> Prompt Snippets Library</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -64,7 +64,7 @@ export default function SnippetsOverlay({ studio }) {
                     </div>
                     <button
                       className="btn btn-danger"
-                      style={{ padding: '4px' }}
+                      style={{ }}
                       onClick={() => {
                         setPromptSnippets(promptSnippets.filter(s => s.id !== snip.id));
                         showToast('Snippet deleted.');

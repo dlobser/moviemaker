@@ -281,6 +281,8 @@ export function mergeProject(base, incoming, { mode = 'replace', full = false } 
         lipSyncAudio: mediaId(shot.lipSyncAudio),
         audioRefs: list(shot.audioRefs).map(mediaId).filter(Boolean),
         videoRefs: list(shot.videoRefs).map(mediaId).filter(Boolean),
+        firstFrame: mediaId(shot.firstFrame),
+        lastFrame: mediaId(shot.lastFrame),
         refExclusions: list(shot.refExclusions).map(mediaId).filter(Boolean),
         assetLooks
       };

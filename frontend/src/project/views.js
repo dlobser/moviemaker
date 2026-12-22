@@ -59,8 +59,8 @@ const shotViewCache = new WeakMap(); // shot -> { takes, media, view }
 
 /**
  * One shot as the path-based layers read it. The shot's own fields come
- * through untouched, except the three that hold media ids in the document
- * (`lipSyncAudio`, `audioRefs`, `videoRefs`), which are given as paths and
+ * through untouched, except those that hold media ids in the document
+ * (`lipSyncAudio`, `audioRefs`, `videoRefs`, `firstFrame`, `lastFrame`), which are given as paths and
  * URLs here.
  */
 export function shotView(state, shot) {
@@ -77,7 +77,9 @@ export function shotView(state, shot) {
     videoPrompts: groupsForShot(state, shot.id, 'video'),
     lipSyncAudio: mediaPath(state, shot.lipSyncAudio),
     audioRefs: paths(shot.audioRefs),
-    videoRefs: paths(shot.videoRefs)
+    videoRefs: paths(shot.videoRefs),
+    firstFrame: mediaPath(state, shot.firstFrame),
+    lastFrame: mediaPath(state, shot.lastFrame)
   };
   shotViewCache.set(shot, { takes: state.takes, media: state.media, view });
   return view;

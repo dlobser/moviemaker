@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
 
 :root {
   --font-title: 'Outfit', sans-serif;
@@ -11,12 +10,12 @@
   --bg-input: rgba(8, 8, 12, 0.85);
   
   --border-light: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(139, 92, 246, 0.5);
-  --border-glow: rgba(139, 92, 246, 0.2);
+  --border-focus: var(--mark-soft);
+  --border-glow: var(--mark-soft);
 
   --primary: #8b5cf6;       /* Radiant Violet */
   --primary-hover: #a78bfa;
-  --primary-glow: rgba(139, 92, 246, 0.35);
+  --primary-glow: var(--mark-soft);
   --secondary: #06b6d4;     /* Cyber Cyan */
   --secondary-hover: #22d3ee;
   --accent: #f43f5e;        /* Rose Red */
@@ -28,7 +27,7 @@
   --text-dim: #64748b;
   
   --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  --shadow-neon: 0 0 25px rgba(139, 92, 246, 0.15);
+  --shadow-neon: 0 0 25px var(--mark-soft);
   --shadow-card: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -44,8 +43,8 @@ body.light-theme {
   --bg-input: rgba(241, 245, 249, 0.95);
   
   --border-light: rgba(15, 23, 42, 0.08);
-  --border-focus: rgba(139, 92, 246, 0.7);
-  --border-glow: rgba(139, 92, 246, 0.1);
+  --border-focus: var(--mark-soft);
+  --border-glow: var(--mark-soft);
   
   --text-main: #0f172a;
   --text-muted: #475569;
@@ -213,7 +212,7 @@ body.light-theme .app-header h1 {
 @media (max-width: 1150px) {
   .header-actions .btn {
     padding: 8px 10px;
-    font-size: 0.8rem;
+    font-size: 13px;
   }
   .header-actions .btn-label-optional {
     display: none;
@@ -251,7 +250,7 @@ body.light-theme .shot-card:hover {
 
 .shot-card.active {
   border-color: var(--primary);
-  box-shadow: 0 0 20px rgba(139, 92, 246, 0.15);
+  box-shadow: 0 0 20px var(--mark-soft);
 }
 
 /* Collapsed Header Bar style */
@@ -277,7 +276,7 @@ body.light-theme .shot-card:hover {
 }
 
 .shot-number {
-  background: rgba(139, 92, 246, 0.15);
+  background: var(--mark-soft);
   color: var(--primary-hover);
   padding: 4px 10px;
   border-radius: 6px;
@@ -286,7 +285,7 @@ body.light-theme .shot-card:hover {
 }
 body.light-theme .shot-number {
   color: var(--primary);
-  background: rgba(139, 92, 246, 0.1);
+  background: var(--mark-soft);
 }
 
 .shot-collapsed-title {
@@ -321,7 +320,7 @@ body.light-theme .shot-number {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.6rem;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -355,7 +354,7 @@ body.light-theme .shot-number {
 }
 
 .hover-preview-label {
-  font-size: 0.7rem;
+  font-size: 13px;
   color: var(--text-muted);
   background: var(--bg-panel);
   padding: 4px 8px;
@@ -401,7 +400,7 @@ body.light-theme .shot-number {
   position: absolute;
   top: 6px;
   left: 8px;
-  font-size: 0.65rem;
+  font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 700;
@@ -522,13 +521,13 @@ body.light-theme .modal-overlay {
   color: var(--text-muted);
   padding: 5px 12px;
   border-radius: 20px;
-  font-size: 0.8rem;
+  font-size: 13px;
   cursor: pointer;
   transition: var(--transition);
 }
 
 .snippet-chip:hover {
-  background: rgba(139, 92, 246, 0.08);
+  background: var(--mark-soft);
   color: var(--primary);
   border-color: var(--border-focus);
 }
@@ -536,7 +535,7 @@ body.light-theme .modal-overlay {
 .snippet-chip.active {
   background: var(--primary);
   border-color: transparent;
-  color: white;
+  color: var(--mark-ink);
   box-shadow: 0 2px 8px var(--primary-glow);
 }
 
@@ -629,7 +628,7 @@ body.light-theme .prompt-group-card {
   color: #fff;
   padding: 1px 4px;
   border-radius: 2px;
-  font-size: 0.6rem;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -814,7 +813,7 @@ select.select-field {
 
 .btn-primary:hover {
   background: linear-gradient(135deg, var(--primary-hover), var(--primary));
-  box-shadow: 0 6px 20px rgba(139, 92, 246, 0.5);
+  box-shadow: 0 6px 20px var(--mark-soft);
   transform: translateY(-1px);
 }
 
@@ -965,7 +964,7 @@ body.light-theme .media-card:hover {
 }
 
 .media-name {
-  font-size: 0.8rem;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-main);
   overflow: hidden;
@@ -974,7 +973,7 @@ body.light-theme .media-card:hover {
 }
 
 .media-prompt {
-  font-size: 0.7rem;
+  font-size: 13px;
   color: var(--text-dim);
   line-height: 1.3;
   display: -webkit-box;
@@ -997,7 +996,7 @@ body.light-theme .media-card:hover {
   background: rgba(0, 0, 0, 0.7);
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 0.65rem;
+  font-size: 13px;
   font-weight: 600;
   color: #fff;
 }
@@ -1039,7 +1038,7 @@ body.light-theme .media-card:hover {
   display: block;
   margin: -2px 0 8px;
   color: var(--text-dim);
-  font-size: 0.75rem;
+  font-size: 13px;
 }
 
 .generation-reference-grid {
@@ -1073,7 +1072,7 @@ body.light-theme .media-card:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.68rem;
+  font-size: 13px;
   text-align: left;
 }
 
@@ -1089,7 +1088,7 @@ body.light-theme .media-card:hover {
   padding: 3px;
   border-radius: 50%;
   background: var(--primary);
-  color: white;
+  color: var(--mark-ink);
 }
 
 .generation-reference-upload {
@@ -1100,7 +1099,7 @@ body.light-theme .media-card:hover {
   gap: 6px;
   border-style: dashed;
   color: var(--text-dim);
-  font-size: 0.75rem;
+  font-size: 13px;
 }
 
 .generation-reference-upload:hover { border-color: var(--primary); color: var(--primary-hover); }
@@ -1111,7 +1110,7 @@ body.light-theme .media-card:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(139, 92, 246, 0.15);
+  background: var(--mark-soft);
   border: 1px solid var(--border-glow);
   color: var(--primary-hover);
   padding: 6px 12px;
@@ -1123,11 +1122,11 @@ body.light-theme .media-card:hover {
 }
 body.light-theme .batch-status-chip {
   color: var(--primary);
-  background: rgba(139, 92, 246, 0.08);
+  background: var(--mark-soft);
 }
 
 .batch-status-chip:hover {
-  background: rgba(139, 92, 246, 0.25);
+  background: var(--mark-soft);
 }
 
 .batch-status-chip.active {
@@ -1135,9 +1134,9 @@ body.light-theme .batch-status-chip {
 }
 
 @keyframes pulseGlow {
-  0% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(139, 92, 246, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
+  0% { box-shadow: 0 0 0 0 var(--mark-soft); }
+  70% { box-shadow: 0 0 0 10px var(--mark-soft); }
+  100% { box-shadow: 0 0 0 0 var(--mark-soft); }
 }
 
 .batch-list-container {
@@ -1169,7 +1168,7 @@ body.light-theme .batch-status-chip {
 }
 
 .batch-job-badge {
-  font-size: 0.7rem;
+  font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
   padding: 2px 6px;
@@ -1210,7 +1209,7 @@ body.light-theme .batch-status-chip {
   --mark-affix: #06b6d4;
   --mark-affix-bg: rgba(6, 182, 212, 0.16);
   --mark-tag: #a78bfa;
-  --mark-tag-bg: rgba(139, 92, 246, 0.2);
+  --mark-tag-bg: var(--mark-soft);
   --mark-missing: #f43f5e;
   --mark-missing-bg: rgba(244, 63, 94, 0.16);
 }
@@ -1221,7 +1220,7 @@ body.light-theme {
   --mark-affix: #0e7490;
   --mark-affix-bg: rgba(6, 182, 212, 0.18);
   --mark-tag: #6d28d9;
-  --mark-tag-bg: rgba(139, 92, 246, 0.16);
+  --mark-tag-bg: var(--mark-soft);
   --mark-missing: #be123c;
   --mark-missing-bg: rgba(244, 63, 94, 0.14);
 }
@@ -1314,7 +1313,7 @@ body.light-theme {
   align-items: flex-start;
   gap: 6px;
   padding: 7px 10px;
-  font-size: 0.78rem;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--mark-affix);
   background: var(--mark-affix-bg);
@@ -1362,7 +1361,7 @@ body.light-theme {
   gap: 10px;
   padding: 7px 10px;
   border-top: 1px solid var(--border-light);
-  font-size: 0.72rem;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -1384,7 +1383,7 @@ body.light-theme {
   border: 1px dashed var(--border-light);
   border-radius: 20px;
   color: var(--text-dim);
-  font-size: 0.7rem;
+  font-size: 13px;
   padding: 2px 9px;
   cursor: pointer;
 }
@@ -1424,13 +1423,13 @@ body.light-theme {
   align-items: flex-start;
   gap: 8px;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
 .auto-prompt-check input { margin-top: 3px; flex-shrink: 0; }
 .auto-prompt-check strong { display: block; color: var(--text-main); font-weight: 600; }
-.auto-prompt-check em { display: block; font-style: normal; font-size: 0.73rem; color: var(--text-dim); }
+.auto-prompt-check em { display: block; font-style: normal; font-size: 13px; color: var(--text-dim); }
 
 /* --- EFFECTIVE PROMPT ------------------------------------------------------
    The resolved text, always visible under the editor. Read-only until clicked,
@@ -1466,7 +1465,7 @@ body.light-theme .effective-prompt { background: rgba(15, 23, 42, 0.05); }
   border: 0;
   padding: 0;
   font-family: var(--font-body);
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
@@ -1475,14 +1474,14 @@ body.light-theme .effective-prompt { background: rgba(15, 23, 42, 0.05); }
 .effective-prompt-toggle:hover { color: var(--text-main); }
 
 .effective-prompt-stats {
-  font-size: 0.7rem;
+  font-size: 13px;
   color: var(--text-dim);
   margin-right: auto;
 }
 
 .effective-prompt-revert {
   padding: 3px 8px;
-  font-size: 0.68rem;
+  font-size: 13px;
   gap: 4px;
 }
 
@@ -1491,7 +1490,7 @@ body.light-theme .effective-prompt { background: rgba(15, 23, 42, 0.05); }
   align-items: flex-start;
   gap: 6px;
   padding: 6px 9px;
-  font-size: 0.7rem;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--mark-snippet);
   background: var(--mark-snippet-bg);
@@ -1504,7 +1503,7 @@ body.light-theme .effective-prompt { background: rgba(15, 23, 42, 0.05); }
   width: 100%;
   padding: 10px;
   font-family: var(--font-body);
-  font-size: 0.78rem;
+  font-size: 13px;
   line-height: 1.5;
   text-align: left;
   white-space: pre-wrap;
@@ -1521,7 +1520,7 @@ body.light-theme .effective-prompt { background: rgba(15, 23, 42, 0.05); }
 }
 
 .effective-prompt-readonly:hover {
-  background: rgba(139, 92, 246, 0.06);
+  background: var(--mark-soft);
   color: var(--text-main);
 }
 

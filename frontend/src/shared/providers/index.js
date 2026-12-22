@@ -22,7 +22,8 @@
 // polling) lives in the adapter files here. Routing is the only logic in this
 // file.
 
-import { resolveRouting, routesToHiggsfield, routesToFal } from './routing.js';
+import { getVideoModel } from '../../catalog.js';
+import { formatModelId, resolveRouting, routesToHiggsfield, routesToFal } from './routing.js';
 import * as fal from './fal.js';
 import * as higgsfield from './higgsfield.js';
 import * as atlas from './atlas.js';
@@ -69,12 +70,23 @@ export async function generateImage({ provider, providerFamily, prompt, resoluti
  * borrows motion, a camera move or a subject from — which the
  * reference-to-video endpoints take.
  */
-export async function generateVideo({ provider, providerFamily, videoModel, prompt, imageUrls = [], audioUrls = [], videoUrls = [], resolution, duration }, ctx) {
+export async function generateVideo({ provider, providerFamily, videoModel, prompt, imageUrls = [], audioUrls = [], videoUrls = [], lastImageUrl = null, resolution, duration }, ctx) {
   const { family, path: modelPath } = resolveRouting(provider, providerFamily);
   const inputImagePaths = (imageUrls || []).filter(Boolean);
   const inputAudioPaths = (audioUrls || []).filter(Boolean);
   const inputVideoPaths = (videoUrls || []).filter(Boolean);
-  const req = { modelPath, prompt, resolution, duration, inputImagePaths, inputAudioPaths, inputVideoPaths };
+  const lastImagePath = lastImageUrl || null;
+  const req = { modelPath, prompt, resolution, duration, inputImagePaths, inputAudioPaths, inputVideoPaths, lastImagePath };
+
+  // A closing frame no field carries would vanish from the request and still be
+  // billed. Only models the catalog says take one are allowed past here.
+  if (lastImagePath) {
+    const known = getVideoModel(provider) || getVideoModel(formatModelId(family, modelPath)) || getVideoModel(modelPath);
+    if (!known?.lastFrame) {
+      throw new Error(`${known?.label || modelPath} does not take a last frame. Clear it on this shot, or pick a model marked "first + last frame".`);
+    }
+    if (inputImagePaths.length === 0) throw new Error('A last frame needs a first frame to start from. Set one on this shot.');
+  }
 
   if (family === 'atlas') return atlas.generateVideo(req, ctx);
   // Everywhere else, audio references would be dropped without a word. Say so

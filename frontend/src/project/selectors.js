@@ -146,6 +146,7 @@ function buildGroupView(state, kind, groupKey, takes) {
     takes
   };
   if (recipe.duration !== null && recipe.duration !== undefined) group.duration = recipe.duration;
+  if (recipe.lastFrameInput) group.lastFramePath = path(recipe.lastFrameInput);
   if (kind === 'video') group.imageInput = inputImagePaths[0] || '';
 
   // The snapshot dirty detection compared against: the newest take that holds

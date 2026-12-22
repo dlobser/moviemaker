@@ -5,3 +5,4 @@ config.json
 .claude/
 gitignore/
 assets/
+.mcp-token

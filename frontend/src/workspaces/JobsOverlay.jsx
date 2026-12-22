@@ -22,7 +22,7 @@ export default function JobsOverlay({ studio }) {
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Clock size={20} /> Background Batch Job Manager</h2>
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button className="btn btn-secondary" onClick={handleClearBatchLog}>Clear Finished History</button>
-                <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+                <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                   <X size={16} />
                 </button>
               </div>
@@ -38,11 +38,11 @@ export default function JobsOverlay({ studio }) {
                         <span className={`batch-job-badge ${job.status}`}>
                           {job.status === 'running' ? 'In Progress' : job.status}
                         </span>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                        <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                           {JOB_TYPE_LABELS[job.type] || 'Video Prompt'}
                         </span>
                         {typeof job.progress === 'number' && job.status === 'running' && (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                          <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                             {Math.round(job.progress * 100)}%
                           </span>
                         )}
@@ -51,7 +51,7 @@ export default function JobsOverlay({ studio }) {
                         "{job.prompt}"
                       </span>
                       {job.error && (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <AlertTriangle size={12} /> {job.error}
                         </span>
                       )}

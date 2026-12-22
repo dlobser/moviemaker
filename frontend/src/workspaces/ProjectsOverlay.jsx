@@ -25,34 +25,34 @@ export default function ProjectsOverlay({ studio }) {
           <div className="modal-window" style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><FolderOpen size={20} /> Projects</h2>
-              <button className="btn btn-secondary" style={{ padding: '6px', borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
+              <button className="btn btn-secondary" style={{ borderRadius: '50%' }} onClick={() => setActiveOverlay(null)}>
                 <X size={16} />
               </button>
             </div>
 
             <div className="modal-body">
               {/* Current project */}
-              <div className="glass-panel" style={{ padding: '16px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Current Project</span>
+              <div className="glass-panel" style={{ padding: '16px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Current Project</span>
                 <strong style={{ fontSize: '1.15rem' }}>{project.name}</strong>
-                <code style={{ fontSize: '0.75rem', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                <code style={{ fontSize: '13px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
                   {project.path || 'project_state.json (legacy loose file)'}
                 </code>
                 {!project.needsFolder && (
-                  <span style={{ fontSize: '0.78rem', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
                     <Check size={12} /> Autosaves continuously — no save button needed.
                   </span>
                 )}
 
                 {project.needsFolder && (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '5px', marginTop: '4px' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '5px', marginTop: '4px' }}>
                     <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                     <span>Nothing is being saved yet. Choose a folder on your machine — the project file and every generated image and video land there.</span>
                   </div>
                 )}
 
                 {project.isLegacy && !isStatic() && (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '5px', marginTop: '4px' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '5px', marginTop: '4px' }}>
                     <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                     <span>Not a real project file yet. Use <strong>Save As</strong> to turn this into a proper project folder you can reopen later.</span>
                   </div>
@@ -61,7 +61,7 @@ export default function ProjectsOverlay({ studio }) {
                 {project.path && !isStatic() && (
                   <button
                     className="btn btn-secondary"
-                    style={{ alignSelf: 'flex-start', fontSize: '0.75rem', padding: '4px 10px', marginTop: '6px' }}
+                    style={{ alignSelf: 'flex-start', fontSize: '13px', marginTop: '6px' }}
                     onClick={() => handleRevealInExplorer(project.path)}
                   >
                     <FolderOpen size={12} /> Show in Explorer
@@ -92,8 +92,8 @@ export default function ProjectsOverlay({ studio }) {
               {/* Clean Files — the media tree, put back in order */}
               <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Clean Files</span>
-                  <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Clean Files</span>
+                  <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                     Files every generation into <code>assets/library/</code>, <code>assets/shots/</code> and{' '}
                     <code>assets/reference/</code>, named after the character, scene and shot they belong to.
                     Anything the project no longer points at goes to <code>assets/bin/</code>.
@@ -110,7 +110,7 @@ export default function ProjectsOverlay({ studio }) {
                   >
                     {cleanFiles?.status === 'planning' ? <RefreshCw className="spinner" size={14} /> : <FolderOpen size={14} />} Clean Files…
                   </button>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     Shows you what will move before anything does.
                   </span>
                 </div>
@@ -119,8 +119,8 @@ export default function ProjectsOverlay({ studio }) {
               {/* Checkpoints — versions of this project, without a new project */}
               <div className="glass-panel" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Checkpoints</span>
-                  <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Checkpoints</span>
+                  <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                     A named snapshot of the shot list, every setting, the galleries and the edit.
                     Media is shared rather than copied, so these are cheap — take one before any
                     big change. Restoring saves where you are first, so nothing is ever lost.
@@ -149,7 +149,7 @@ export default function ProjectsOverlay({ studio }) {
                 </div>
 
                 {checkpoints.length === 0 ? (
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                     No checkpoints yet.
                   </span>
                 ) : (
@@ -164,17 +164,17 @@ export default function ProjectsOverlay({ studio }) {
                         }}
                       >
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '0.82rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {entry.name}
                           </div>
-                          <div style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>
+                          <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                             {new Date(entry.createdAt).toLocaleString()}
                             {entry.summary && ` · ${entry.summary.shots} shots, ${entry.summary.shotsWithVideo} with video${entry.summary.editClips ? `, ${entry.summary.editClips} clips cut` : ''}`}
                           </div>
                         </div>
                         <button
                           className="btn btn-secondary"
-                          style={{ fontSize: '0.72rem', padding: '4px 10px' }}
+                          style={{ fontSize: '13px', }}
                           disabled={loadingStates.checkpoint}
                           onClick={() => handleRestoreCheckpoint(entry)}
                         >
@@ -182,7 +182,7 @@ export default function ProjectsOverlay({ studio }) {
                         </button>
                         <button
                           className="btn btn-secondary"
-                          style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                          style={{ fontSize: '13px', }}
                           title="Delete this checkpoint"
                           onClick={() => handleDeleteCheckpoint(entry)}
                         >
@@ -233,7 +233,7 @@ export default function ProjectsOverlay({ studio }) {
                     />
                   </div>
                   {newProjectDraft.directory && newProjectDraft.name.trim() && (
-                    <code style={{ fontSize: '0.75rem', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                    <code style={{ fontSize: '13px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
                       Creates: {newProjectDraft.directory}\{newProjectDraft.name.trim()}\{newProjectDraft.name.trim()}.mmproj.json
                     </code>
                   )}
@@ -250,24 +250,24 @@ export default function ProjectsOverlay({ studio }) {
               <div className="glass-panel" style={{ padding: '16px', background: 'rgba(128,128,128,0.02)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <h3 style={{ fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '6px' }}><Clock size={16} /> Recent Projects</h3>
                 {(project.recent || []).length === 0 ? (
-                  <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>Nothing yet. Create or open a project and it will show up here.</span>
+                  <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>Nothing yet. Create or open a project and it will show up here.</span>
                 ) : (
                   project.recent.map(entry => {
                     const isActive = project.path && entry.path === project.path;
                     return (
                       <div
                         key={entry.path}
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-light)', background: isActive ? 'rgba(139,92,246,0.1)' : 'transparent' }}
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-light)', background: isActive ? 'var(--mark-soft)' : 'transparent' }}
                       >
                         <div style={{ minWidth: 0 }}>
                           <strong style={{ fontSize: '0.88rem' }}>{entry.name}</strong>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: '13px', color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {entry.path}
                           </div>
                         </div>
                         <button
                           className="btn btn-secondary"
-                          style={{ fontSize: '0.75rem', padding: '4px 10px', flexShrink: 0 }}
+                          style={{ fontSize: '13px', flexShrink: 0 }}
                           disabled={isActive || loadingStates.project}
                           onClick={() => handleOpenProject(entry.path, entry.handle)}
                         >
@@ -279,7 +279,7 @@ export default function ProjectsOverlay({ studio }) {
                 )}
               </div>
 
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
                 {isStatic() ? (
                   <>
                     A project is a folder you pick on your own machine: <code>project.mmproj.json</code> plus

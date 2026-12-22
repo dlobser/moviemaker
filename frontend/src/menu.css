@@ -29,12 +29,12 @@
 }
 
 .menu-trigger:hover {
-  background: rgba(139, 92, 246, 0.1);
+  background: var(--mark-soft);
   color: var(--text-main);
 }
 
 .menu-trigger.open {
-  background: rgba(139, 92, 246, 0.16);
+  background: var(--mark-soft);
   border-color: var(--border-focus);
   color: var(--text-main);
 }
@@ -82,7 +82,7 @@
 }
 
 .menu-item:hover:not(:disabled) {
-  background: rgba(139, 92, 246, 0.14);
+  background: var(--mark-soft);
   color: var(--text-main);
 }
 
@@ -100,7 +100,7 @@
 .menu-item-spacer { width: 14px; flex-shrink: 0; }
 
 .menu-item-hint {
-  font-size: 0.7rem;
+  font-size: 13px;
   color: var(--text-dim);
   flex-shrink: 0;
 }
@@ -113,7 +113,7 @@
 
 .menu-label {
   padding: 7px 10px 4px;
-  font-size: 0.66rem;
+  font-size: 13px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -128,11 +128,11 @@
 .menu-group.open > .menu-item > .menu-caret { transform: rotate(180deg); }
 
 .menu-badge {
-  font-size: 0.66rem;
+  font-size: 13px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 9px;
-  background: rgba(139, 92, 246, 0.25);
+  background: var(--mark-soft);
   color: var(--primary-hover);
   flex-shrink: 0;
 }
@@ -166,12 +166,12 @@
   background: none;
   color: var(--text-dim);
   font-family: var(--font-body);
-  font-size: 0.8rem;
+  font-size: 13px;
   cursor: pointer;
   transition: var(--transition);
 }
 
 .view-switch button.active {
   background: var(--primary);
-  color: #fff;
+  color: var(--mark-ink);
 }

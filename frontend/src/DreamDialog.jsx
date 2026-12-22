@@ -134,7 +134,7 @@ export default function DreamDialog({
           </h2>
           <button
             className="btn btn-secondary"
-            style={{ padding: '6px', borderRadius: '50%' }}
+            style={{ borderRadius: '50%' }}
             onClick={onClose}
             title={running ? 'Close the panel — the dream keeps running' : 'Close'}
           >
@@ -156,7 +156,7 @@ export default function DreamDialog({
             </select>
           </div>
 
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.6, marginTop: 0 }}>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6, marginTop: 0 }}>
             {chaining ? (
               <>
                 One continuous shot out of shots you already wrote. Each shot keeps its own prompt — nothing is
@@ -194,7 +194,7 @@ export default function DreamDialog({
                 </optgroup>
               ))}
             </select>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
               {chaining
                 ? 'The chain walks forward from here in timeline order, across scene boundaries.'
                 : 'Whatever this shot already has is reused. A missing image is drawn from its description; a missing prompt is written by reading its image.'}
@@ -218,7 +218,7 @@ export default function DreamDialog({
               value={settings.instructions || ''}
               onChange={(e) => set({ instructions: e.target.value })}
             />
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+            <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
               Added on top of the dream system prompt below — it does not replace it.
             </span>
           </div>
@@ -236,7 +236,7 @@ export default function DreamDialog({
                 onChange={(e) => set({ iterations: Math.max(1, Math.min(60, Number(e.target.value) || 1)) })}
               />
               {chaining && startShot && (
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                   {available} available from here
                 </span>
               )}
@@ -293,7 +293,7 @@ export default function DreamDialog({
                 for a plain image-to-video model and wrong for a dream on a
                 reference model: the LLM names <Moth>, and without the pictures
                 the moth is drawn from prose. */}
-            <label style={{ flex: '1 1 100%', display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.82rem', cursor: running ? 'default' : 'pointer' }}>
+            <label style={{ flex: '1 1 100%', display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', cursor: running ? 'default' : 'pointer' }}>
               <input
                 type="checkbox"
                 disabled={running}
@@ -327,7 +327,7 @@ export default function DreamDialog({
                   <span>Dream system prompt</span>
                   <button
                     className="btn btn-secondary"
-                    style={{ padding: '3px 8px', fontSize: '0.72rem' }}
+                    style={{ fontSize: '13px' }}
                     disabled={running}
                     onClick={() => set({ systemPrompt: DEFAULT_DREAM_SYSTEM_PROMPT })}
                   >
@@ -341,7 +341,7 @@ export default function DreamDialog({
                   value={settings.systemPrompt || DEFAULT_DREAM_SYSTEM_PROMPT}
                   onChange={(e) => set({ systemPrompt: e.target.value })}
                 />
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                   Used only by Dream. It must keep asking for the JSON reply, or a clip's description stops
                   being filled in.
                 </span>
@@ -396,7 +396,7 @@ export default function DreamDialog({
                   placeholder="e.g. black-forest-labs/flux-dev"
                 />
               )}
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+              <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                 Only used when the starting shot has no image yet. Every later clip is animated from a captured
                 frame, so no other image is ever generated.
               </span>
@@ -404,31 +404,31 @@ export default function DreamDialog({
           )}
 
           {/* --- what this run will do --- */}
-          <div className="glass-panel" style={{ padding: '14px', background: 'rgba(139,92,246,0.06)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div className="glass-panel" style={{ padding: '14px', background: 'var(--mark-soft)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <div style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>
               {iterations} {chaining ? 'shot' : 'clip'}{iterations === 1 ? '' : 's'}
               {settings.videoDuration || defaults.videoDuration
                 ? ` — about ${iterations * Number(settings.videoDuration || defaults.videoDuration || 5)} seconds of film`
                 : ''}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
               {videosToMake} video{videosToMake === 1 ? '' : 's'}
               {imagesToMake > 0 ? ' and 1 opening image' : ''} will be generated
               {startShot?.selectedVideo ? `, reusing ${startShot.name}'s existing clip` : ''}.
             </div>
             {chaining && chainShots.length > 0 && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)', lineHeight: 1.5 }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-dim)', lineHeight: 1.5 }}>
                 Walking: {chainShots.map(s => s.name).join(' → ')}
               </div>
             )}
             {chaining && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                 Each chained shot keeps its own prompt but is re-rendered on the incoming frame, with this
                 dialog's model and length rather than its own. Earlier takes stay in the shot's gallery.
               </div>
             )}
             {chaining && chainWithoutPrompt.length > 0 && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
                 <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                 <span>
                   {chainWithoutPrompt.length} shot{chainWithoutPrompt.length === 1 ? ' has' : 's have'} no prompt
@@ -437,24 +437,24 @@ export default function DreamDialog({
               </div>
             )}
             {videoUnitPrice !== null && (
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                 Estimated video cost: <strong>${(videoUnitPrice * Math.max(0, videosToMake)).toFixed(2)}</strong>
               </div>
             )}
             {videoModel?.priceNote && videoUnitPrice === null && (
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                 Pricing: {videoModel.priceNote} — × {Math.max(0, videosToMake)}.
               </div>
             )}
             {!chaining && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
                 {cast
                   ? `${assetLibrary.length} defined asset${assetLibrary.length === 1 ? '' : 's'} will be offered to the LLM, tags and all.`
                   : 'No assets defined — the dream will invent its own world.'}
               </div>
             )}
             {startBlocker && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--accent)', display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
                 <AlertTriangle size={12} style={{ marginTop: '3px', flexShrink: 0 }} />
                 <span>{startBlocker}</span>
               </div>
@@ -485,7 +485,7 @@ export default function DreamDialog({
 
               <div
                 ref={logRef}
-                style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.78rem', fontFamily: 'monospace' }}
+                style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '13px', fontFamily: 'monospace' }}
               >
                 {(run.log || []).map((entry, i) => (
                   <span key={i} style={{ color: LOG_COLOURS[entry.level] || 'var(--text-muted)' }}>

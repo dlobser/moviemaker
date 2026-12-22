@@ -58,7 +58,7 @@ export default function CustomModelPath({ label, value, onChange, placeholder, d
           {MODEL_FAMILIES.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
       </div>
-      <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+      <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
         {HINTS[family || 'auto']}
       </span>
       {onRefImagesOverride && (
@@ -79,7 +79,7 @@ export default function CustomModelPath({ label, value, onChange, placeholder, d
             }}
             title="The catalog cannot know a custom path's input-image ceiling; without this it assumes 1 and a multi-reference model silently loses the rest."
           />
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>blank = assume 1</span>
+          <span style={{ fontSize: '13px', color: 'var(--text-dim)' }}>blank = assume 1</span>
         </div>
       )}
     </div>

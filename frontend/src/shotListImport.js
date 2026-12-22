@@ -299,6 +299,8 @@ export function normalizeImportedShotList(raw) {
           lipSyncAudio: asString(shot.lipSyncAudio) || null,
           audioRefs: Array.isArray(shot.audioRefs) ? shot.audioRefs.map(asString).filter(Boolean) : [],
           videoRefs: Array.isArray(shot.videoRefs) ? shot.videoRefs.map(asString).filter(Boolean) : [],
+          firstFrame: asString(shot.firstFrame) || null,
+          lastFrame: asString(shot.lastFrame) || null,
           // Preserve generated history when re-importing a full project export.
           imagePrompts: Array.isArray(shot.imagePrompts) ? shot.imagePrompts : [],
           videoPrompts: Array.isArray(shot.videoPrompts) ? shot.videoPrompts : []
