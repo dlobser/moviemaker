@@ -267,22 +267,69 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--mark); }
 .length-field input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .length-note { position: absolute; top: calc(50% + 20px); font-size: 13px; color: var(--mark); white-space: nowrap; }
 
-.make { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; }
-.make .field select { min-height: 38px; }
-.two .make { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-.two .make .btn { grid-column: 1 / -1; }
+.rail-shot.picked > button { background: var(--mark-soft); }
+.rail-shot.picked.current > button { background: var(--mark-soft); box-shadow: inset 3px 0 0 var(--mark); }
+.rail-picked { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.rail-picked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rail-picked-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
-.takes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
-.takes-head h3 { font-size: 18px; }
-.takes-filter { flex: 1 1 180px; width: auto; }
+/* The composer: what the next takes are made from. */
+.composer { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--panel); border-radius: var(--radius-md); }
+.composer-prompt {
+  width: 100%; min-height: 76px; padding: 9px 11px; resize: vertical; background: var(--field-bg); border: 1px solid var(--raised);
+  border-radius: var(--radius-sm); color: var(--chalk); font: inherit; font-size: 15px; line-height: 1.45;
+}
+.composer-prompt:focus { outline: none; border-color: var(--mark); }
+.composer-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 74px; align-items: end; gap: 10px; }
+.composer-row .field select { min-height: 36px; }
+.composer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.composer-actions .btn-primary { min-width: 160px; justify-content: center; }
+@container (max-width: 520px) { .composer-row { grid-template-columns: minmax(0, 1fr) 74px; } .composer-model { grid-column: 1 / -1; } }
+
+/* Details: the full generator, drawn in the pane. */
+.generator-inline { display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--panel); border-radius: var(--radius-md); }
+.generator-body { display: flex; flex-direction: column; gap: 14px; }
+.generator-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.generator-foot .modal-refusal { flex: 1 1 200px; }
+.generator-editing { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--mark-soft); border-radius: var(--radius-sm); }
+
+/* Takes, filed under the recipe that made them. */
+.recipes { display: flex; flex-direction: column; gap: 12px; }
+.recipes-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.recipes-head h3 { font-size: 18px; }
+.recipes-more { align-self: flex-start; }
+.recipe { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.recipe.current { border-color: var(--mark); box-shadow: inset 3px 0 0 var(--mark); }
+.recipe-head { display: flex; flex-direction: column; gap: 6px; }
+.recipe-prompt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0; background: none; border: 0;
+  color: var(--chalk); font: inherit; font-size: 14px; line-height: 1.45; text-align: left; cursor: pointer; white-space: pre-wrap;
+}
+.recipe-prompt.open { display: block; }
+.recipe-prompt em { color: var(--chalk-3); }
+.recipe-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--chalk-3); }
+.recipe-meta > span + span::before { content: ''; }
+.recipe-flag { color: var(--mark); }
+.recipe-inputs { display: inline-flex; align-items: center; gap: 3px; }
+.recipe-inputs img { width: 34px; height: 20px; object-fit: cover; border-radius: 2px; background: var(--screen); }
+.recipe-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .takes-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; padding: 3px; }
-.take { padding: 0; background: none; border: 0; border-radius: 2px; color: var(--chalk-2); text-align: left; cursor: pointer; }
+.take-wrap { position: relative; min-width: 0; }
+.take { width: 100%; padding: 0; background: none; border: 0; border-radius: 2px; color: var(--chalk-2); text-align: left; cursor: pointer; }
 .take img, .take video { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 2px; background: var(--screen); pointer-events: none; }
 .two .btn-quiet { padding: 0 7px; }
 .take-name { display: block; margin-top: 3px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .take:hover :is(img, video) { outline: 2px solid var(--raised); outline-offset: 1px; }
-.take[aria-pressed="true"] { color: var(--chalk); }
+.take[aria-pressed="true"] { color: var(--mark); }
 .take[aria-pressed="true"] :is(img, video) { outline: 3px solid var(--mark); outline-offset: 0; }
+.take-delete {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  background: rgba(27, 28, 29, 0.8); border: 0; border-radius: var(--radius-sm); color: var(--chalk); cursor: pointer; opacity: 0;
+}
+.take-wrap:hover .take-delete, .take-delete:focus-visible { opacity: 1; }
+.take-delete:hover { color: var(--stop); }
+.take-pending { cursor: default; }
+.take-pending-box { display: grid; place-items: center; aspect-ratio: 16 / 9; border: 1px dashed var(--raised); border-radius: 2px; color: var(--chalk-3); background: var(--screen); }
 
 .inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .inspector-tabs { display: flex; gap: 20px; padding: 0 18px; border-bottom: 1px solid var(--line); }

@@ -99,6 +99,8 @@ import JobsOverlay from './workspaces/JobsOverlay.jsx';
 import ZoomOverlay from './workspaces/ZoomOverlay.jsx';
 import { ModelOptions } from './workspaces/parts.jsx';
 import { MEDIA_REF_KINDS } from './workspaces/labels.js';
+import { groupSignature } from './schema/groupKey.js';
+import { MAX_TAKES_AT_ONCE } from './workspaces/takes.js';
 
 // How the interface's job types map onto the job record's `kind`.
 const JOB_KIND_BY_TYPE = {
@@ -1568,11 +1570,13 @@ export default function App() {
   });
 
   // --- OPEN GENERATION MODALS ---
-  const openGenerationModal = (type, shotId, existingPromptId = null) => {
+  // `inline` draws the generator inside the shot's own pane instead of over the
+  // page: the Details of that pane's composer. It stays open after Generate.
+  const openGenerationModal = (type, shotId, existingPromptId = null, { inline = false } = {}) => {
     const shot = shots.find(s => s.id === shotId);
     if (!shot) return;
 
-    setGenerationModal({ type, shotId, existingPromptId });
+    setGenerationModal({ type, shotId, existingPromptId, inline });
     setGenModalPrompt('');
     const resolved = resolveShotModelSettings(type, shot);
     const startingModel = resolved.model;
@@ -1641,8 +1645,8 @@ export default function App() {
         setGenModalLastFrame(pair ? savedInputs[1] : found.lastFramePath || null);
       }
     } else {
-      const draftField = type === 'image' ? 'draftImagePrompt' : 'draftVideoPrompt';
-      initialPromptText = shot[draftField] !== undefined && shot[draftField] !== null && shot[draftField] !== '' ? shot[draftField] : (shot.description || '');
+      // The same text the shot's composer shows and a batch would send.
+      initialPromptText = resolveShotPrompt(shot, type);
     }
 
     setGenModalPrompt(initialPromptText);
@@ -1893,15 +1897,20 @@ export default function App() {
   };
 
   // --- BACKGROUND GENERATION SUBMISSION ---
-  const handleTriggerGeneration = () => {
-    const { type, shotId, existingPromptId } = generationModal;
+  const handleTriggerGeneration = (count = 1) => {
+    const { type, shotId, existingPromptId, inline } = generationModal;
     const shot = shots.find(s => s.id === shotId);
     const shotName = shot ? shot.name : 'Unknown Shot';
+    const times = Math.max(1, Math.min(MAX_TAKES_AT_ONCE, Number(count) || 1));
 
-    setGenerationModal(null);
-    showToast(`Background ${type} generation submitted for ${shotName}.`, 'info');
+    // Drawn in the shot's pane, the generator stays put and the takes appear
+    // beneath it as they are made, so there is nothing to announce.
+    if (!inline) {
+      setGenerationModal(null);
+      showToast(`Background ${type} generation submitted for ${shotName}.`, 'info');
+    }
 
-    submitGenerationJob({
+    for (let i = 0; i < times; i += 1) submitGenerationJob({
       type,
       shotId,
       shotName,
@@ -1946,12 +1955,32 @@ export default function App() {
       || (type === 'image' ? getImageModel(model) : getVideoModel(model))?.provider
       || null;
 
+    // The signature of the group this generation will join, worked out the same
+    // way recordTake works it out. The job carries it so the shot's pane can
+    // put the take that is still on its way under the recipe it belongs to.
+    const recipeKey = groupSignature(type, {
+      rawPrompt: rawPrompt || '',
+      model,
+      resolution,
+      duration: type === 'video' ? snapDuration(model, requestedDuration) : requestedDuration,
+      primaryImagePaths,
+      attachTaggedImages: composed.attachTaggedImages,
+      excludedImagePaths,
+      usePrePrompt,
+      usePostPrompt,
+      promptOverride,
+      lastFramePath: type === 'video'
+        ? (requestedLastFrame !== undefined ? requestedLastFrame : shotNow?.lastFrame) || null
+        : null
+    });
+
     // The request is frozen on the job at submission: what was asked for, of
     // which model, before anything came back.
     const jobId = openJob({
       kind: type === 'image' ? 'image' : 'video',
       label: shotName,
-      target: { shotId },
+      // rawPrompt: what was typed, for the card a new recipe shows while it is made.
+      target: { shotId, recipeKey, rawPrompt: rawPrompt || '' },
       request: {
         model,
         providerFamily,
@@ -2322,13 +2351,20 @@ export default function App() {
   // a prompt was a silent quality trap, and the write-all-prompts stage (or
   // button) supersedes it — promptless shots are skipped by the candidate
   // predicates instead.
+  // What a shot will be generated from when nobody opens anything: its draft,
+  // else the last prompt it was made with, else what the shot is about. The
+  // shot's composer shows this text and a batch sends it, so the two agree.
+  // The last group gives back its raw prompt: the composed one has the global
+  // pre/post already in it, and composing it again would add them twice.
   const resolveShotPrompt = (shot, type) => {
+    const lastRaw = (groups) => {
+      const last = (groups || [])[(groups || []).length - 1];
+      return last ? (last.rawPrompt ?? last.prompt ?? '') : '';
+    };
     if (type === 'image') {
-      const lastGroup = (shot.imagePrompts || [])[(shot.imagePrompts || []).length - 1];
-      return shot.draftImagePrompt || lastGroup?.prompt || '';
+      return shot.draftImagePrompt || lastRaw(shot.imagePrompts) || shot.description || '';
     }
-    const lastGroup = (shot.videoPrompts || [])[(shot.videoPrompts || []).length - 1];
-    return shot.draftVideoPrompt || lastGroup?.prompt || shot.draftImagePrompt || '';
+    return shot.draftVideoPrompt || lastRaw(shot.videoPrompts) || shot.draftImagePrompt || shot.description || '';
   };
 
   const shotsForScope = (scope) => {
@@ -2407,7 +2443,7 @@ export default function App() {
   };
 
   /** The standard per-shot submission a scope batch performs. */
-  const submitForShot = (type) => ({ shot }) => {
+  const submitForShot = (type) => ({ shot, rawPrompt = null }) => {
     const isImage = type === 'image';
     const resolved = resolveShotModelSettings(type, shot);
 
@@ -2426,7 +2462,7 @@ export default function App() {
       type,
       shotId: shot.id,
       shotName: shot.name,
-      rawPrompt: resolveShotPrompt(shot, type),
+      rawPrompt: rawPrompt ?? resolveShotPrompt(shot, type),
       model: resolved.model,
       resolution: resolved.resolution,
       duration: resolved.duration || videoDuration,
@@ -2478,6 +2514,81 @@ export default function App() {
   const handleCancelBatch = () => {
     cancelBatchRef.current = true;
     showToast('Batch will stop after the in-flight generations finish.', 'warning');
+  };
+
+  // --- MORE TAKES, NO DIALOG -------------------------------------------------
+
+  /**
+   * The exact request a prompt group was made with, ready for
+   * submitGenerationJob: reruns land in the same group. Mirrors what opening
+   * the group in the generator loads, without the dialog.
+   */
+  const recipeArgs = (shot, type, group) => {
+    const saved = group.primaryImagePaths || group.inputImagePaths || (group.imageInput ? [group.imageInput] : []);
+    // Groups from before the last frame had a slot of its own carry the pair
+    // as two plain inputs.
+    const pair = type === 'video' && !group.lastFramePath && saved.length === 2
+      && modelCapabilities('video', group.model).lastFrame === 'required';
+    return {
+      type,
+      shotId: shot.id,
+      shotName: shot.name,
+      rawPrompt: group.rawPrompt ?? group.prompt ?? '',
+      model: group.model || resolveShotModelSettings(type, shot).model,
+      resolution: group.resolution || resolveShotModelSettings(type, shot).resolution,
+      duration: group.duration || resolveShotModelSettings(type, shot).duration || videoDuration,
+      primaryImagePaths: pair ? saved.slice(0, 1) : saved,
+      attachTaggedImages: group.attachTaggedImages !== false,
+      excludedImagePaths: group.excludedImagePaths || [],
+      usePrePrompt: group.usePrePrompt !== false,
+      usePostPrompt: group.usePostPrompt !== false,
+      promptOverride: typeof group.promptOverride === 'string' ? group.promptOverride : null,
+      ...(type === 'video' ? { lastFramePath: pair ? saved[1] : group.lastFramePath || null } : {})
+    };
+  };
+
+  /** "Again": `count` more takes of one recipe, sent at once. */
+  const handleGenerateAgain = (shotId, type, groupId, count = 1) => {
+    const shot = freshShot(shotId);
+    const group = ((type === 'image' ? shot?.imagePrompts : shot?.videoPrompts) || []).find(entry => entry.id === groupId);
+    if (!shot || !group) return;
+    const times = Math.max(1, Math.min(MAX_TAKES_AT_ONCE, Number(count) || 1));
+    for (let i = 0; i < times; i += 1) submitGenerationJob(recipeArgs(shot, type, group));
+  };
+
+  /**
+   * The composer's Generate: `count` takes of this shot from `text`, with the
+   * shot's own model, size, frames and references. Exactly what a batch sends.
+   */
+  const handleGenerateFromComposer = (shotId, type, text, count = 1) => {
+    const shot = freshShot(shotId);
+    if (!shot || !String(text || '').trim()) return;
+    const times = Math.max(1, Math.min(MAX_TAKES_AT_ONCE, Number(count) || 1));
+    const submit = submitForShot(type);
+    for (let i = 0; i < times; i += 1) submit({ shot, rawPrompt: text });
+  };
+
+  /**
+   * Several shots at once: `count` takes of each, through the batch runner so
+   * the provider is not hit with everything together and the Batch Manager
+   * shows the progress. Each shot sends what its composer shows.
+   */
+  const handleGenerateForShots = async (shotIds, type, count = 1) => {
+    const times = Math.max(1, Math.min(MAX_TAKES_AT_ONCE, Number(count) || 1));
+    const chosen = shotIds.map(freshShot).filter(Boolean);
+    const ready = chosen.filter(shot => resolveShotPrompt(shot, type).trim());
+    const skipped = chosen.length - ready.length;
+    if (ready.length === 0) {
+      showToast(`None of those shots has a ${type} prompt or a description yet.`, 'warning');
+      return;
+    }
+    if (skipped > 0) showToast(`${skipped} shot${skipped === 1 ? ' has' : 's have'} nothing to generate from and ${skipped === 1 ? 'was' : 'were'} left out.`, 'warning');
+    const candidates = ready.flatMap(shot => Array.from({ length: times }, () => ({ shot })));
+    const { failed, cancelled } = await runBatchOver(candidates, type, submitForShot(type), {
+      label: `${type} × ${times} for ${ready.length} shot${ready.length === 1 ? '' : 's'}`
+    });
+    if (cancelled) showToast('Stopped. Generations already sent will still arrive.', 'warning');
+    else if (failed > 0) showToast(`${failed} of ${candidates.length} failed. The Batch Manager has the reasons.`, 'warning');
   };
 
   // --- STALE REGENERATION ---------------------------------------------------
@@ -6043,7 +6154,8 @@ export default function App() {
     handleDeleteCheckpoint, handleDeleteLook, handleDeleteNestedOutput, handleDeleteScene,
     handleDeleteShot, handleDeselectSentImage, handleDragEnd, handleDragMove, handleDragStart,
     handleExcludeReferenceFromShot, handleExecuteCrop, handleExportProject, handleGalleryImageUpload,
-    handleGalleryVideoUpload, handleGenerateAssetImage, handleGenerateScript, handleImageDoubleClick,
+    handleGalleryVideoUpload, handleGenerateAgain, handleGenerateAssetImage, handleGenerateForShots,
+    handleGenerateFromComposer, handleGenerateScript, handleImageDoubleClick,
     handleImportAssetsFromProject, handleImportPastedShotList, handleImportShotList,
     handleMakeDefaultLook, handleMediaRefUpload, handleOpenProject, handlePickShotMedia,
     handlePinReferenceToShot, handlePlanCleanFiles, handleRedo, handleRegenerateStale,
@@ -6167,7 +6279,8 @@ export default function App() {
 
       <ShotsWorkspace studio={studio} />
 
-      <GenerationDialog studio={studio} />
+      {/* The pop-up form. The one drawn in a shot's pane is ShotStage's. */}
+      {generationModal && !generationModal.inline && <GenerationDialog studio={studio} />}
 
       <StoryboardOverlay studio={studio} />
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, Film, GripVertical, Image as ImageIcon, Music, Plus, Trash2, Upload
+  ArrowDown, ArrowUp, Film, GripVertical, Image as ImageIcon, Music, Plus, Sparkles, Trash2, Upload, X
 } from 'lucide-react';
 import { IMAGE_MODELS, VIDEO_MODELS, modelCapabilities, refImageCapacity, sizeOptions } from '../catalog.js';
 import { isStatic } from '../client.js';
@@ -11,6 +11,7 @@ import { ReferenceStrip } from '../ReferencePanel.jsx';
 import { resolveModelSettings } from '../modelSettings.js';
 import { CutStage, ShotStage } from './ShotStage.jsx';
 import { MediaRefRow, ModelOptions } from './parts.jsx';
+import { readTakeCount, writeTakeCount } from './takes.js';
 import { MEDIA_REF_KINDS } from './labels.js';
 
 const LAYOUT_KEY = 'mm.shots.layout';
@@ -27,12 +28,17 @@ const readLayout = () => {
  */
 export default function ShotsWorkspace({ studio }) {
   const {
-    activeOverlay, activeScene, activeShotId, concatenatedVideo, generationModal, handleAddShot, handleImportShotList,
-    openGenerationModal, scenes, setActiveSceneId, setActiveShotId, shotListInputRef, shots
+    activeOverlay, activeScene, activeShotId, concatenatedVideo, generationModal, handleAddShot, handleGenerateAgain,
+    handleImportShotList, scenes, setActiveSceneId, setActiveShotId, shotListInputRef, shots
   } = studio;
   const shot = shots.find(entry => entry.id === activeShotId) || activeScene?.shots?.[0] || null;
   const [layout, setLayout] = useState(readLayout);
   const [tab, setTab] = useState('shot');
+  // How many takes one click makes, for both panes and the shot list.
+  const [count, setCountState] = useState(readTakeCount);
+  const setCount = (n) => { setCountState(n); writeTakeCount(n); };
+  // Shots picked in the list with Ctrl or Shift, to generate for together.
+  const [picked, setPicked] = useState([]);
 
   // How this window likes its panes. A convenience, so a browser that refuses
   // storage simply starts from the defaults.
@@ -56,9 +62,19 @@ export default function ShotsWorkspace({ studio }) {
     setActiveShotId(entry.id);
   };
 
-  // Up and Down walk the film; I and V open the two generators.
+  /** "Again" on the recipe that made what the shot uses now. */
+  const againForCurrent = (type) => {
+    if (!shot) return;
+    const selected = type === 'image' ? shot.selectedImage : shot.selectedVideo;
+    const group = ((type === 'image' ? shot.imagePrompts : shot.videoPrompts) || [])
+      .find(entry => (entry.outputs || []).some(output => output.path === selected));
+    if (group) handleGenerateAgain(shot.id, type, group.id, count);
+  };
+
+  // Up and Down walk the film; I and V jump to the image or video prompt;
+  // G makes more of the image in use, Shift+G more of the video.
   useEffect(() => {
-    if (generationModal || activeOverlay) return undefined;
+    if ((generationModal && !generationModal.inline) || activeOverlay) return undefined;
     const onKey = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target.closest?.('input, textarea, select, video, [contenteditable], [role="menu"], .modal-overlay')) return;
@@ -68,8 +84,13 @@ export default function ShotsWorkspace({ studio }) {
         event.preventDefault();
         openShot(scenes.find(scene => (scene.shots || []).some(entry => entry.id === next.id)), next);
       } else if (shot && (event.key === 'i' || event.key === 'v')) {
+        const box = document.querySelector(`[data-composer="${event.key === 'i' ? 'image' : 'video'}"] textarea`);
+        if (box) { event.preventDefault(); box.focus(); }
+      } else if (shot && (event.key === 'g' || event.key === 'G')) {
         event.preventDefault();
-        openGenerationModal(event.key === 'i' ? 'image' : 'video', shot.id);
+        againForCurrent(event.shiftKey ? 'video' : 'image');
+      } else if (event.key === 'Escape' && picked.length > 0) {
+        setPicked([]);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -91,7 +112,7 @@ export default function ShotsWorkspace({ studio }) {
       {/* Opened by the Project menu, so it has to stay mounted. */}
       <input type="file" accept=".json" ref={shotListInputRef} onChange={(e) => handleImportShotList(e, shotListInputRef.current?.dataset.mode || 'replace')} hidden />
 
-      <ShotRail studio={studio} current={shot} onOpen={openShot} />
+      <ShotRail studio={studio} current={shot} onOpen={openShot} picked={picked} setPicked={setPicked} count={count} />
       <div className="divider" onPointerDown={resize('rail', 1)} aria-hidden="true" />
 
       <section className="stage" aria-label="Shot">
@@ -112,8 +133,8 @@ export default function ShotsWorkspace({ studio }) {
         )}
         {!cut && shot && (
           <div className={`stage-panes ${view === 'both' ? 'two' : ''}`}>
-            {view !== 'video' && <ShotStage key={`${shot.id}-image`} studio={studio} shot={shot} type="image" />}
-            {view !== 'image' && <ShotStage key={`${shot.id}-video`} studio={studio} shot={shot} type="video" />}
+            {view !== 'video' && <ShotStage key={`${shot.id}-image`} studio={studio} shot={shot} type="image" count={count} onCount={setCount} />}
+            {view !== 'image' && <ShotStage key={`${shot.id}-video`} studio={studio} shot={shot} type="video" count={count} onCount={setCount} />}
           </div>
         )}
       </section>
@@ -137,11 +158,33 @@ export default function ShotsWorkspace({ studio }) {
 
 // --- left: the film ------------------------------------------------------------
 
-function ShotRail({ studio, current, onOpen }) {
+function ShotRail({ studio, current, onOpen, picked, setPicked, count }) {
   const {
-    activeScene, dirtyMap, handleAddScene, handleAddShot, resolveShotModelSettings, saveProjectState, scenes,
-    setActiveSceneId, setActiveShotId, setShowOnlyStale, showOnlyStale, updateScenes, videoDuration
+    activeScene, batchRunner, dirtyMap, handleAddScene, handleAddShot, handleGenerateForShots, resolveShotModelSettings,
+    saveProjectState, scenes, setActiveSceneId, setActiveShotId, setShowOnlyStale, showOnlyStale, updateScenes, videoDuration
   } = studio;
+  const order = scenes.flatMap(scene => (scene.shots || []).map(entry => entry.id));
+
+  // A plain click opens a shot and lets go of any picked ones. Ctrl adds or
+  // removes one, Shift takes the run from the open shot to this one; the open
+  // shot counts as the first one picked.
+  const clickShot = (event, scene, entry) => {
+    if (event.shiftKey && current) {
+      const [a, b] = [order.indexOf(current.id), order.indexOf(entry.id)].sort((x, y) => x - y);
+      setPicked(order.slice(a, b + 1));
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      setPicked(prev => {
+        const base = prev.length === 0 && current ? [current.id] : prev;
+        return base.includes(entry.id) ? base.filter(id => id !== entry.id) : [...base, entry.id];
+      });
+      return;
+    }
+    setPicked([]);
+    onOpen(scene, entry);
+  };
+  const live = picked.filter(id => order.includes(id));
   const [drag, setDrag] = useState(null); // { sceneId, shotId }
   const reasons = (id) => {
     const entry = dirtyMap.get(id);
@@ -191,14 +234,14 @@ function ShotRail({ studio, current, onOpen }) {
               return (
                 <div
                   key={entry.id}
-                  className={`rail-shot ${entry.id === current?.id ? 'current' : ''} ${drag?.shotId === entry.id ? 'dragging' : ''}`}
+                  className={`rail-shot ${entry.id === current?.id ? 'current' : ''} ${live.includes(entry.id) ? 'picked' : ''} ${drag?.shotId === entry.id ? 'dragging' : ''}`}
                   draggable
                   onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDrag({ sceneId: scene.id, shotId: entry.id }); }}
                   onDragOver={(e) => { if (drag?.sceneId === scene.id) e.preventDefault(); }}
                   onDragEnter={() => moveOver(scene, entry.id)}
                   onDragEnd={() => { setDrag(null); saveProjectState(); }}
                 >
-                  <button type="button" aria-current={entry.id === current?.id} title={entry.description || undefined} onClick={() => onOpen(scene, entry)}>
+                  <button type="button" aria-current={entry.id === current?.id} aria-pressed={live.length > 0 ? live.includes(entry.id) : undefined} title={entry.description || 'Ctrl-click or Shift-click to pick several'} onClick={(e) => clickShot(e, scene, entry)}>
                     <HoverPreview
                       className="rail-thumb"
                       path={entry.selectedVideo || entry.selectedImage}
@@ -226,10 +269,26 @@ function ShotRail({ studio, current, onOpen }) {
           </section>
         ))}
       </div>
-      <div className="rail-foot">
-        <button type="button" className="btn btn-secondary" onClick={handleAddShot}><Plus size={16} /> Shot</button>
-        <button type="button" className="btn btn-secondary" onClick={handleAddScene}><Plus size={16} /> Scene</button>
-      </div>
+      {live.length > 0 ? (
+        <div className="rail-picked" role="region" aria-label="Picked shots">
+          <div className="rail-picked-head">
+            <strong>{live.length} shot{live.length === 1 ? '' : 's'} picked</strong>
+            <button type="button" className="btn btn-quiet" aria-label="Let go of the picked shots" title="Esc" onClick={() => setPicked([])}><X size={16} /></button>
+          </div>
+          <span className="field-note">
+            {count} take{count === 1 ? '' : 's'} each, from each shot's own prompt and settings.{batchRunner ? ' Waits for the batch already running.' : ''}
+          </span>
+          <div className="rail-picked-actions">
+            <button type="button" className="btn btn-primary" disabled={Boolean(batchRunner)} onClick={() => handleGenerateForShots(live, 'image', count)}><Sparkles size={16} /> Images</button>
+            <button type="button" className="btn btn-secondary" disabled={Boolean(batchRunner)} onClick={() => handleGenerateForShots(live, 'video', count)}><Sparkles size={16} /> Videos</button>
+          </div>
+        </div>
+      ) : (
+        <div className="rail-foot">
+          <button type="button" className="btn btn-secondary" onClick={handleAddShot}><Plus size={16} /> Shot</button>
+          <button type="button" className="btn btn-secondary" onClick={handleAddScene}><Plus size={16} /> Scene</button>
+        </div>
+      )}
     </nav>
   );
 }
