@@ -160,12 +160,25 @@ export function usesAtlasImageArray(modelPath) {
   return isAtlasGeminiImage(path) && ATLAS_EDIT_ENDPOINT.test(path);
 }
 
-export function buildAtlasImageBodies(modelPath, { prompt, resolution, imageDataUrls = [], safetyChecker }) {
+/**
+ * A catalog id may carry documented request options after a '?', the way the
+ * GPT Image quality tiers do: 'openai/gpt-image-2.6-sunburst/edit?quality=high'.
+ * Atlas only ever sees the path; the options become fields of the body.
+ */
+export function splitAtlasOptions(modelPath) {
+  const raw = String(modelPath || '');
+  const at = raw.indexOf('?');
+  if (at === -1) return { path: raw, options: {} };
+  return { path: raw.slice(0, at), options: Object.fromEntries(new URLSearchParams(raw.slice(at + 1))) };
+}
+
+export function buildAtlasImageBodies(fullPath, { prompt, resolution, imageDataUrls = [], safetyChecker }) {
+  const { path: modelPath, options } = splitAtlasOptions(fullPath);
   const images = (imageDataUrls || []).filter(Boolean);
 
   const spec = ATLAS_IMAGE_SPECS.find(entry => entry.match.test(String(modelPath || '')));
   if (spec) {
-    const body = { model: modelPath, prompt, ...spec.shape(resolution) };
+    const body = { model: modelPath, prompt, ...spec.shape(resolution), ...options };
     if (images.length && ATLAS_EDIT_ENDPOINT.test(modelPath)) body[spec.refs || 'reference_images'] = images;
     return [body];
   }

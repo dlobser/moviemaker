@@ -92,3 +92,12 @@ test('a first frame on the shot replaces its selected image; frames survive the 
   assert.match(videoDirtiness(moved, moved.scenes[0].shots[0]).reasons.join(), /different last frame/);
   assert.equal(shotOf(setShotFrame(state, 'sh', 'firstFrame', null)).firstFrame, null);
 });
+
+test('a GPT Image quality tier in the id becomes the quality field, and Atlas sees only the path', () => {
+  const [sent] = buildAtlasImageBodies('openai/gpt-image-2.6-sunburst/edit?quality=high', { prompt: 'p', resolution: '16:9', imageDataUrls: ['x'] });
+  assert.equal(sent.model, 'openai/gpt-image-2.6-sunburst/edit');
+  assert.equal(sent.quality, 'high');
+  assert.deepEqual(sent.images, ['x']);
+  const [plain] = buildAtlasImageBodies('openai/gpt-image-2.6-sunburst/text-to-image', { prompt: 'p', resolution: '16:9' });
+  assert.equal(plain.quality, undefined);
+});
